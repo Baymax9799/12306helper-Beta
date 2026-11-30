@@ -35,6 +35,7 @@ public final class App {
         PassengerApi.registerStations(app, ctx);
         OpsApi.register(app, ctx);
         BookingApi.register(app, ctx);
+        ProbeApi.register(app, ctx);
 
         registerStatic(app);
 

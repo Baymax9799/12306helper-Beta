@@ -32,8 +32,21 @@
       <div class="row">
         <button id="qr-start" class="primary">扫码登录</button>
         <button id="sms-toggle" class="ghost">短信登录</button>
+        <button id="probe" class="ghost">测试会话</button>
         <span id="login-hint" class="muted">用 12306 App 扫码</span>
       </div>
+      <pre id="probe-result" class="probe" hidden></pre>
+      <details>
+        <summary>粘贴浏览器 Cookie（扫码总被拒时用这条）</summary>
+        <p class="muted">
+          在电脑浏览器登录 kyfw.12306.cn，F12 → Application → Cookies → kyfw.12306.cn，
+          把 <code>RAIL_DEVICEID</code>、<code>RAIL_EXPIRATION</code>、<code>_passport_session</code>、
+          <code>route</code> 这几项按 <code>名字=值; 名字=值</code> 拼成一行粘进来。
+          浏览器生成的设备指纹是 12306 认的，比纯 HTTP 客户端靠谱。
+        </p>
+        <textarea id="cookie-input" rows="3" placeholder="RAIL_DEVICEID=...; _passport_session=...; route=..."></textarea>
+        <button id="cookie-import" class="ghost">导入并测试</button>
+      </details>
       <div id="qr-box" hidden>
         <img id="qr-img" alt="登录二维码">
         <p id="qr-msg" class="muted"></p>

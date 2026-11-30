@@ -210,6 +210,33 @@ async function pollQr() {
   }
 }
 
+$('probe').onclick = async () => {
+  $('login-hint').textContent = '正在测试会话…';
+  try {
+    const r = await api('/api/auth/probe', { method: 'POST' });
+    $('login-hint').textContent = r.verdict;
+    $('probe-result').hidden = false;
+    $('probe-result').textContent =
+      `设备指纹 RAIL_DEVICEID：${r.hasRailDeviceId ? '有' : '没有'}\n` +
+      `Cookie（${r.cookieNames.length} 个）：${r.cookieNames.join(', ') || '空'}\n` +
+      `打开查票页：${r.initPage.status} ${r.initPage.location || ''}\n` +
+      `真实查一次余票：${r.queryTicket.status} ${r.queryTicket.location || ''}`;
+  } catch (e) {
+    $('login-hint').textContent = e.message;
+  }
+};
+
+$('cookie-import').onclick = async () => {
+  try {
+    const r = await api('/api/auth/cookie', {
+      method: 'POST', body: JSON.stringify({ cookieHeader: $('cookie-input').value }),
+    });
+    toast(`已导入 ${r.imported} 个 Cookie，正在测试…`);
+    refreshStatus();
+    $('probe').click();
+  } catch (e) { toast(e.message, true); }
+};
+
 $('sms-toggle').onclick = () => { $('sms-box').hidden = !$('sms-box').hidden; };
 
 $('sms-send').onclick = async () => {

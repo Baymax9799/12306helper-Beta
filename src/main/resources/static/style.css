@@ -208,3 +208,15 @@ label.inline input { width: 180px; }
 .chip-x { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 0 0 4px; }
 .chip-x:hover { color: var(--err); }
 .chip input[type=checkbox] { width: auto; margin: 0; }
+
+.probe {
+  background: #0b1015;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+  margin: 10px 0 0;
+  color: var(--muted);
+}
