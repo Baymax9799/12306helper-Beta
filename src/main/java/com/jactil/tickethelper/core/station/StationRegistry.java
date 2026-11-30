@@ -74,6 +74,26 @@ public final class StationRegistry {
         log.info("站点库已加载：{} 个", parsed.size());
     }
 
+    /**
+     * 站点库跟随镜像走，不联网。
+     *
+     * <p>之前启动时去 12306 拉 station_name.js，未登录状态下会被判异常流量，
+     * 反倒把服务状态搞脏。现在内置一份快照（classpath:stations.txt），
+     * 需要更新时由 maintainer 重新生成，用户端零请求。
+     */
+    public void loadBundled() {
+        try (java.io.InputStream in = StationRegistry.class.getResourceAsStream("/stations.txt")) {
+            if (in == null) {
+                log.warn("没有内置站点库，车站搜索和查询会失败");
+                return;
+            }
+            loadFromJs(new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            log.warn("读取内置站点库失败：{}", e.getMessage());
+        }
+    }
+
+    /** 仅用于手动更新内置数据时联网拉取。 */
     public void refresh(TicketClient client) {
         try {
             loadFromJs(client.get(SOURCE_URL));

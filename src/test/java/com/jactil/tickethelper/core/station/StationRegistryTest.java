@@ -68,4 +68,15 @@ class StationRegistryTest {
 
         assertEquals(5, registry.size());
     }
+
+    @Test
+    void bundledStationFileLoadsWithoutNetwork() {
+        StationRegistry registry = new StationRegistry();
+
+        registry.loadBundled();
+
+        assertTrue(registry.size() > 3000, "内置站点库应有 3000+ 个车站，实际 " + registry.size());
+        assertEquals("BJP", registry.codeOf("北京").orElseThrow());
+        assertEquals("SZQ", registry.codeOf("深圳").orElseThrow());
+    }
 }

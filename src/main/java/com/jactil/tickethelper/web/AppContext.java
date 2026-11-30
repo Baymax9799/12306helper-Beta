@@ -116,10 +116,14 @@ public final class AppContext implements AutoCloseable {
 
         AppContext ctx = new AppContext(paths, store, settings, db, client, clock);
         ctx.engine.markStaleTasksPaused();
-        ctx.loadStations();
+        // 站点库放到后台线程里拉：
+        //  1) 不拖慢启动（之前要等 12306 返回才能监听端口）
+        //  2) 未登录时去拉站名文件，可能被 12306 判异常，不该写进「需要重新登录」状态
+        ctx.stations.loadBundled();
         ctx.scheduler.scheduleWithFixedDelay(() -> {
             try {
-                if (ctx.loggedIn()) {
+                // 只对账已完成过登录的会话，未登录时不去碰 12306
+                if (ctx.loggedIn() && ctx.needReloginReason() == null) {
                     ctx.reconciler.runOnce();
                 }
             } catch (RuntimeException e) {
@@ -129,12 +133,13 @@ public final class AppContext implements AutoCloseable {
         return ctx;
     }
 
-    /** 站点库：启动时拉一次，失败就等用户点刷新。 */
+
+    /** 站点库：手动刷新用；失败只记日志，不影响登录状态。 */
     public void loadStations() {
         try {
             stations.refresh(client);
         } catch (RuntimeException e) {
-            log.warn("站点库初始化失败：{}", e.getMessage());
+            log.warn("站点库刷新失败：{}", e.getMessage());
         }
     }
 

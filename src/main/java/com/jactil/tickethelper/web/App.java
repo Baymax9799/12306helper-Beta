@@ -45,10 +45,14 @@ public final class App {
 
     /** 静态页只有三个文件，直接读 classpath，省掉 Javalin 静态配置的版本差异。 */
     private static void registerStatic(Javalin app) {
-        app.get("/", c -> c.contentType("text/html; charset=utf-8").result(load("/static/index.html")));
-        app.get("/index.html", c -> c.contentType("text/html; charset=utf-8").result(load("/static/index.html")));
-        app.get("/app.js", c -> c.contentType("application/javascript; charset=utf-8").result(load("/static/app.js")));
-        app.get("/style.css", c -> c.contentType("text/css; charset=utf-8").result(load("/static/style.css")));
+        app.get("/", c -> c.header("Cache-Control", "no-cache, must-revalidate")
+                .contentType("text/html; charset=utf-8").result(load("/static/index.html")));
+        app.get("/index.html", c -> c.header("Cache-Control", "no-cache, must-revalidate")
+                .contentType("text/html; charset=utf-8").result(load("/static/index.html")));
+        app.get("/app.js", c -> c.header("Cache-Control", "no-cache, must-revalidate")
+                .contentType("application/javascript; charset=utf-8").result(load("/static/app.js")));
+        app.get("/style.css", c -> c.header("Cache-Control", "no-cache, must-revalidate")
+                .contentType("text/css; charset=utf-8").result(load("/static/style.css")));
     }
 
     static String load(String resource) {
