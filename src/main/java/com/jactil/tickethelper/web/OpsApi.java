@@ -91,8 +91,27 @@ public final class OpsApi {
                         .map(com.jactil.tickethelper.core.query.SeatCatalog.Column::name).toList(),
                 "minIntervalMs", com.jactil.tickethelper.engine.Timing.MIN_INTERVAL_MS,
                 "maxIntervalMs", com.jactil.tickethelper.engine.Timing.MAX_INTERVAL_MS,
+                "burstLeadSeconds", com.jactil.tickethelper.engine.Timing.BURST_LEAD.toSeconds(),
                 "dailyOrderLimitMax", 3,
                 "stationCount", ctx.stations.size())));
+
+        // 排障用的只读诊断：只回 Cookie 名字，不回值，避免泄露登录态
+        app.get("/api/diagnose", c -> {
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (okhttp3.Cookie cookie : ctx.client.store()
+                    .loadForRequest(okhttp3.HttpUrl.get("https://kyfw.12306.cn/"))) {
+                names.add(cookie.name());
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("loggedIn12306", ctx.loggedIn());
+            out.put("cookieCount", names.size());
+            out.put("cookieNames", names);
+            out.put("hasRailDeviceId", ctx.client.store().railDeviceId() != null);
+            out.put("sessionExpiresAt",
+                    ctx.sessionExpiresAt() == null ? "" : ctx.sessionExpiresAt().toString());
+            out.put("gate", ctx.gate.status());
+            c.json(out);
+        });
 
         app.post("/api/settings/test-notify", c -> {
             java.util.List<String> results = ctx.notifier.test();
