@@ -15,7 +15,11 @@ COPY pom.xml .
 RUN mvn -B -q -DskipTests dependency:go-offline || true
 
 COPY src ./src
-RUN mvn -B -q -DskipTests package
+RUN if [ "$WITH_BROWSER" = "true" ]; then \
+      mvn -B -q -DskipTests -Pwith-browser package; \
+    else \
+      mvn -B -q -DskipTests package; \
+    fi
 
 # 只有带浏览器的版本才下载 Chromium（headless shell，比完整包小）
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright

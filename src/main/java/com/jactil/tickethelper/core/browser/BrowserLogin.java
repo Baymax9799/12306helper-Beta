@@ -84,9 +84,10 @@ public final class BrowserLogin implements AutoCloseable {
             session = s;
             log.info("浏览器登录会话 {}：二维码来自 {}（{} 字节）", s.id, qr.selector, qr.png.length);
             return new Started(s.id, Base64.getEncoder().encodeToString(qr.png), qr.selector);
-        } catch (Exception e) {
+        } catch (Throwable e) {
+            // 精简镜像里没有 Playwright 驱动，会抛 NoClassDefFoundError——这里一并接住
             closeQuietly(s);
-            throw new Exception("启动浏览器失败：" + e.getMessage(), e);
+            throw new Exception("启动浏览器失败：" + e, e);
         }
     }
 
