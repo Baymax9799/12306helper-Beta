@@ -92,10 +92,25 @@ async function refreshStatus() {
     const [me, gate, booking] = await Promise.all([
       api('/api/auth/me'), api('/api/gate'), api('/api/booking'),
     ]);
+    const needRelogin = !!me.needsRelogin;
     const el = $('login-state');
-    el.textContent = me.loggedIn12306 ? '已登录 12306' : '未登录 12306';
-    el.className = 'pill ' + (me.loggedIn12306 ? 'on' : 'off');
-    $('login-card').hidden = !!me.loggedIn12306;
+    if (needRelogin) {
+      el.textContent = '12306 需重新登录';
+      el.className = 'pill bad';
+    } else if (me.loggedIn12306) {
+      el.textContent = '已登录 12306';
+      el.className = 'pill on';
+    } else {
+      el.textContent = '未登录 12306';
+      el.className = 'pill off';
+    }
+    // 登录卡片：未登录、或被 12306 拒了，都展开，别让人找不到重新登录的入口
+    $('login-card').hidden = me.loggedIn12306 && !needRelogin;
+    if (needRelogin) {
+      $('login-hint').textContent = me.needReloginReason || '12306 拒绝了这个请求，请重新扫码登录';
+    } else if (me.loggedIn12306) {
+      $('login-hint').textContent = '已登录。点「重新登录 12306」可以重新扫码。';
+    }
 
     const gateEl = $('gate-state');
     gateEl.textContent = gate.state === 'HOLD' ? '已暂停，待处理订单' : `今日 ${gate.created} 单`;
@@ -105,6 +120,24 @@ async function refreshStatus() {
     $('auto-booking').checked = !!booking.enabled;
   } catch (e) { /* 会话失效忽略 */ }
 }
+
+$('relogin').onclick = async () => {
+  $('login-card').hidden = false;
+  $('sms-box').hidden = true;
+  await startQr();
+};
+
+$('logout-12306').onclick = async () => {
+  if (!confirm('退出 12306 会清掉当前会话，需要重新扫码才能查票。继续？')) return;
+  try {
+    await api('/api/auth/12306/logout', { method: 'POST' });
+    $('login-card').hidden = false;
+    $('qr-box').hidden = true;
+    $('login-hint').textContent = '已退出 12306，扫码重新登录';
+    toast('已退出 12306');
+    refreshStatus();
+  } catch (e) { toast(e.message, true); }
+};
 
 $('auto-booking').onchange = async (e) => {
   const enabled = e.target.checked;
@@ -297,6 +330,8 @@ $('btn-query').onclick = async () => {
     renderTrains();
   } catch (e) {
     $('query-msg').textContent = e.message;
+    // 被 12306 拒了就把登录卡片展开，别让用户找不到重新登录的地方
+    refreshStatus();
   }
 };
 

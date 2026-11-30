@@ -73,6 +73,45 @@ class QueryApiTest {
         return "{\"date\":\"" + date + "\",\"from\":\"" + from + "\",\"to\":\"" + to + "\"}";
     }
 
+    private HttpResponse<String> get(String path) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(base + path)).GET();
+        if (cookie != null) {
+            builder.header("Cookie", cookie);
+        }
+        return http.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void needsReloginFlagIsExposedToTheUi() throws Exception {
+        HttpResponse<String> before = get("/api/auth/me");
+        assertTrue(before.body().contains("\"needsRelogin\":false"), before.body());
+
+        ctx.markNeedRelogin("12306 把这个请求当成异常流量了");
+
+        HttpResponse<String> after = get("/api/auth/me");
+        assertTrue(after.body().contains("\"needsRelogin\":true"), after.body());
+        assertTrue(after.body().contains("异常流量"), after.body());
+    }
+
+    @Test
+    void startingTaskIsBlockedWhenReloginNeeded() throws Exception {
+        // 先造一个「名义上已登录」的会话，再标记为被 12306 拒绝
+        ctx.client.store().loadFromHeader("RAIL_DEVICEID=device; _passport_session=sess");
+        ctx.markLoggedIn("tester");
+        ctx.markNeedRelogin("需要重新登录");
+        String body = "{\"mode\":\"GRAB\",\"from\":\"GZQ\",\"to\":\"IOQ\",\"dates\":[\""
+                + LocalDate.now().plusDays(1)
+                + "\"],\"seatTypes\":[\"二等座\"],"
+                + "\"passengerIds\":[],\"intervalMs\":1000}";
+        HttpResponse<String> created = post("/api/tasks", body);
+        String id = created.body().replaceAll(".*\"id\":(\\d+).*", "$1");
+
+        HttpResponse<String> started = post("/api/tasks/" + id + "/start", "");
+
+        assertEquals(409, started.statusCode(), started.body());
+        assertTrue(started.body().contains("重新登录"), started.body());
+    }
+
     @Test
     void cityNameIsRejectedWithStationCandidates() throws Exception {
         // fixture 里没有叫「深圳」的车站，只有「深圳北」，正好覆盖「填了城市名」的场景

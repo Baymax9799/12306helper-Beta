@@ -60,6 +60,8 @@ public final class AppContext implements AutoCloseable {
 
     private volatile Settings settings;
     private volatile BookingAttempt booking = new DisabledBooking();
+    /** 最近一次请求被 12306 判为异常流量：登录态名义上还在，但实际用不了，得重新登录。 */
+    private volatile String needReloginReason;
 
     private AppContext(AppPaths paths, SettingsStore store, Settings settings, Db db,
                        TicketClient client, ServerClock clock) {
@@ -223,6 +225,7 @@ public final class AppContext implements AutoCloseable {
     }
 
     public void markLoggedIn(String username) {
+        needReloginReason = null;
         store.saveSession(ACCOUNT_ID, client.store().dumpHeader(), client.store().railDeviceId(),
                 Instant.now().plusSeconds(14L * 24 * 3600));
         store.appendEvent(null, "INFO", "12306 登录成功："
@@ -230,9 +233,20 @@ public final class AppContext implements AutoCloseable {
     }
 
     public void markLoggedOut() {
+        needReloginReason = null;
         client.store().clear();
         store.clearSession(ACCOUNT_ID);
         store.appendEvent(null, "INFO", "已退出 12306");
+    }
+
+    /** 被 302 到 error.html 时调用：界面据此提示并展开登录卡片。 */
+    public void markNeedRelogin(String reason) {
+        this.needReloginReason = reason == null || reason.isBlank() ? "登录态已失效，需要重新登录" : reason;
+        store.appendEvent(null, "WARN", "12306 拒绝了这个请求：" + this.needReloginReason);
+    }
+
+    public String needReloginReason() {
+        return needReloginReason;
     }
 
     @Override

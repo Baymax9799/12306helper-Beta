@@ -66,6 +66,9 @@ public final class TaskApi {
             if (!ctx.loggedIn()) {
                 throw ApiException.conflict("还没登录 12306，请先扫码登录");
             }
+            if (ctx.needReloginReason() != null) {
+                throw ApiException.conflict("12306 要求重新登录：" + ctx.needReloginReason());
+            }
             if (!ctx.gate.canSubmit()) {
                 throw ApiException.conflict("账号闸门已关闭：" + ctx.gate.status().reason());
             }

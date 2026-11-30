@@ -54,6 +54,8 @@ public final class QueryApi {
                 trains = ctx.query.query(date, from, to, "ADULT", ctx.stations::nameOf);
             } catch (IOException e) {
                 if (e.getCause() instanceof com.jactil.tickethelper.core.client.TicketClient.RedirectedException) {
+                    // 名义上登录着、实际被拦了：标记出来，前端据此提示「重新登录」并展开登录卡片
+                    ctx.markNeedRelogin(e.getMessage());
                     throw ApiException.conflict(e.getMessage());
                 }
                 throw ApiException.serverError("查询失败：" + e.getMessage());

@@ -42,6 +42,8 @@ public final class AuthApi {
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("authenticated", true);
             out.put("loggedIn12306", ctx.loggedIn());
+            out.put("needsRelogin", ctx.needReloginReason() != null);
+            out.put("needReloginReason", ctx.needReloginReason() == null ? "" : ctx.needReloginReason());
             Instant expiresAt = ctx.sessionExpiresAt();
             out.put("sessionExpiresAt", expiresAt == null ? null : expiresAt.toString());
             c.json(out);
