@@ -15,8 +15,11 @@ import java.util.function.Function;
 public final class LeftTicketQuery {
 
     private static final String BASE = "https://kyfw.12306.cn/otn/leftTicket/queryI";
+    private static final String INIT_PAGE = "https://kyfw.12306.cn/otn/leftTicket/init";
 
     private final TicketClient client;
+    /** 首次查询前先走一次 init 页面，让 12306 下发 route / RAIL_* 这类 Cookie。 */
+    private volatile boolean warmedUp = false;
 
     public LeftTicketQuery(TicketClient client) {
         this.client = client;
@@ -28,6 +31,7 @@ public final class LeftTicketQuery {
 
     public List<TrainRow> query(LocalDate date, String fromCode, String toCode,
                                 String purposeCodes, Function<String, String> stationName) throws IOException {
+        warmUp();
         HttpUrl url = HttpUrl.get(BASE).newBuilder()
                 .addQueryParameter("leftTicketDTO.train_date", date.toString())
                 .addQueryParameter("leftTicketDTO.from_station", fromCode)
@@ -35,8 +39,41 @@ public final class LeftTicketQuery {
                 .addQueryParameter("purpose_codes", purposeCodes)
                 .addQueryParameter("_json_att", "")
                 .build();
-        String body = client.get(url.toString());
+        String body;
+        try {
+            body = client.get(url.toString());
+        } catch (TicketClient.RedirectedException e) {
+            throw new IOException(describeRedirect(e), e);
+        }
         return TicketParser.parse(body, stationName);
+    }
+
+    /**
+     * 打开查票页。缺了这一步，请求头里没有 route、Cookie 里也没有 RAIL_DEVICEID，
+     * 12306 会直接 302 到 error.html——表现就是「一查就被风控」。
+     */
+    private void warmUp() throws IOException {
+        if (warmedUp) {
+            return;
+        }
+        try {
+            client.get(INIT_PAGE);
+            warmedUp = true;
+        } catch (TicketClient.RedirectedException e) {
+            throw new IOException(describeRedirect(e), e);
+        }
+    }
+
+    private static String describeRedirect(TicketClient.RedirectedException e) {
+        String location = e.location == null ? "" : e.location;
+        if (location.contains("error.html")) {
+            return "12306 把这个请求当成异常流量了（跳到了 error.html）。"
+                    + "常见原因：登录态过期、缺少设备指纹 Cookie、或请求太快。重新扫码登录后再试。";
+        }
+        if (location.contains("login")) {
+            return "登录态已失效，请重新扫码登录";
+        }
+        return "12306 返回了跳转（" + location + "），请重新登录后再试";
     }
 
     /** 供单测直接喂 JSON。 */

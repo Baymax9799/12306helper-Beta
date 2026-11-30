@@ -20,6 +20,8 @@ public final class Timing {
     }
 
     public static final Duration PREHEAT_WINDOW = Duration.ofSeconds(30);
+    /** 开抢前多少秒进入高频。12306 放票有零点几秒的抖动，压着点打容易打空。 */
+    public static final Duration BURST_LEAD = Duration.ofSeconds(3);
     public static final Duration BURST_WINDOW = Duration.ofSeconds(60);
     public static final long BURST_INTERVAL_MS = 300;
     public static final long PREHEAT_INTERVAL_MS = 1000;
@@ -36,7 +38,7 @@ public final class Timing {
         if (now.isBefore(task.startAt().minus(PREHEAT_WINDOW))) {
             return Phase.PENDING;
         }
-        if (now.isBefore(task.startAt())) {
+        if (now.isBefore(task.startAt().minus(BURST_LEAD))) {
             return Phase.PREHEAT;
         }
         if (now.isBefore(task.startAt().plus(BURST_WINDOW))) {

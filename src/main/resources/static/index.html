@@ -104,6 +104,7 @@
         <label class="inline">开抢时刻（可空）<input id="start-at" type="datetime-local"></label>
         <label class="inline">轮询间隔 ms<input id="interval" type="number" value="1000" min="500" max="5000"></label>
       </div>
+      <p class="muted" style="margin:4px 0 0">填了开抢时刻的话：提前 30 秒预热，提前 3 秒进入 300ms 高频，放票 60 秒后自动回落。</p>
       <div class="row" style="margin-top:10px">
         <button id="btn-start" class="primary">开始抢票</button>
         <button id="btn-stop" class="ghost">全部停止</button>

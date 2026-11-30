@@ -53,6 +53,9 @@ public final class QueryApi {
             try {
                 trains = ctx.query.query(date, from, to, "ADULT", ctx.stations::nameOf);
             } catch (IOException e) {
+                if (e.getCause() instanceof com.jactil.tickethelper.core.client.TicketClient.RedirectedException) {
+                    throw ApiException.conflict(e.getMessage());
+                }
                 throw ApiException.serverError("查询失败：" + e.getMessage());
             }
             List<Map<String, Object>> out = new ArrayList<>();

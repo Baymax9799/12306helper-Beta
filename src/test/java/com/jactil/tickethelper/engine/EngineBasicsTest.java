@@ -26,6 +26,8 @@ class EngineBasicsTest {
 
         assertEquals(Timing.Phase.PENDING, Timing.phase(t, startAt.minusSeconds(31)));
         assertEquals(Timing.Phase.PREHEAT, Timing.phase(t, startAt.minusSeconds(10)));
+        // 提前 3 秒进入高频，压着放票点打
+        assertEquals(Timing.Phase.BURST, Timing.phase(t, startAt.minusSeconds(2)));
         assertEquals(Timing.Phase.BURST, Timing.phase(t, startAt.plusSeconds(10)));
         assertEquals(Timing.Phase.STEADY, Timing.phase(t, startAt.plusSeconds(61)));
     }

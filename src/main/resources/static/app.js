@@ -244,6 +244,14 @@ function wireStation(input, list, key) {
 wireStation($('from-input'), $('from-list'), 'origin');
 wireStation($('to-input'), $('to-list'), 'dest');
 
+// 有些浏览器点了日期框只聚焦、不弹日历，这里主动唤出
+$('date-input').addEventListener('click', () => {
+  const el = $('date-input');
+  if (el.showPicker) {
+    try { el.showPicker(); } catch (e) { /* 不支持就交给原生行为 */ }
+  }
+});
+
 /* ---------------- 日期 ---------------- */
 
 function addDate() {

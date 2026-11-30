@@ -127,6 +127,11 @@ public final class TaskRunner implements Runnable {
                 deps.bus().warn(task.id(), "12306 要求重新验证，任务暂停，请重新扫码登录");
                 return false;
             } catch (IOException e) {
+                if (e.getCause() instanceof TicketClient.RedirectedException) {
+                    deps.store().updateTaskStatus(task.id(), "NEED_VERIFY");
+                    deps.bus().warn(task.id(), e.getMessage());
+                    return false;
+                }
                 deps.bus().warn(task.id(), "查询失败：" + e.getMessage());
                 continue;
             }
