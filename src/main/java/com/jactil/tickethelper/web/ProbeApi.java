@@ -24,7 +24,7 @@ public final class ProbeApi {
     private static final Logger log = LoggerFactory.getLogger(ProbeApi.class);
     private static final HttpUrl SITE = HttpUrl.get("https://kyfw.12306.cn/");
     private static final String INIT = "https://kyfw.12306.cn/otn/leftTicket/init";
-    private static final String QUERY = "https://kyfw.12306.cn/otn/leftTicket/queryI"
+    private static final String QUERY = "https://kyfw.12306.cn/otn/leftTicket/queryG"
             + "?leftTicketDTO.train_date=%s&leftTicketDTO.from_station=GZQ"
             + "&leftTicketDTO.to_station=IOQ&purpose_codes=ADULT";
 
@@ -73,7 +73,7 @@ public final class ProbeApi {
 
     private static Step step(AppContext ctx, String url) {
         try {
-            String body = ctx.client.get(url);
+            String body = ctx.client.getFollowOneRedirect(url);
             String note = body == null ? "" : body.substring(0, Math.min(80, body.length()));
             return new Step(200, null, note);
         } catch (TicketClient.RedirectedException e) {

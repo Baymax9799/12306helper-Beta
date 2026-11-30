@@ -52,6 +52,39 @@ public final class TicketClient {
         return execute(new Request.Builder().url(url).get().headers(baseHeaders(url)).build());
     }
 
+    /**
+     * 跟一次同域 302。
+     *
+     * <p>12306 会把旧接口地址重定向到新地址（例如 queryI → queryG），
+     * 这属于正常改版，不是风控。只有跳去 error.html / 登录页才算真出问题。
+     */
+    public String getFollowOneRedirect(String url) throws IOException {
+        try {
+            return get(url);
+        } catch (RedirectedException first) {
+            if (!isBenignRedirect(url, first.location)) {
+                throw first;
+            }
+            // 只跟一跳，避免环；跟完还跳就按异常处理
+            log.info("12306 接口地址已变更：{} → {}", url, first.location);
+            return get(first.location);
+        }
+    }
+
+    /** 同站、且不是错误页/登录页的重定向 = 接口改名，可以跟。 */
+    static boolean isBenignRedirect(String from, String location) {
+        if (location == null || location.isBlank()) {
+            return false;
+        }
+        HttpUrl source = HttpUrl.parse(from);
+        HttpUrl target = HttpUrl.parse(location);
+        if (source == null || target == null || !source.host().equalsIgnoreCase(target.host())) {
+            return false;
+        }
+        String lower = location.toLowerCase();
+        return !lower.contains("error.html") && !lower.contains("login");
+    }
+
     public String post(String url, Map<String, String> form) throws IOException {
         FormBody.Builder body = new FormBody.Builder();
         if (form != null) {

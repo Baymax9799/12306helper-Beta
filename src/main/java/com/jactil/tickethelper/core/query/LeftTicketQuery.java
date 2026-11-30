@@ -14,7 +14,8 @@ import java.util.function.Function;
  */
 public final class LeftTicketQuery {
 
-    private static final String BASE = "https://kyfw.12306.cn/otn/leftTicket/queryI";
+    /** 12306 已把接口从 queryI 换成 queryG；旧地址会 302 过来，这里直接用新地址。 */
+    private static final String BASE = "https://kyfw.12306.cn/otn/leftTicket/queryG";
     private static final String INIT_PAGE = "https://kyfw.12306.cn/otn/leftTicket/init";
 
     private final TicketClient client;
@@ -41,7 +42,7 @@ public final class LeftTicketQuery {
                 .build();
         String body;
         try {
-            body = client.get(url.toString());
+            body = client.getFollowOneRedirect(url.toString());
         } catch (TicketClient.RedirectedException e) {
             throw new IOException(describeRedirect(e), e);
         }
