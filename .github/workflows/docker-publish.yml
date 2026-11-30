@@ -42,12 +42,24 @@ jobs:
           username: ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      - name: 构建并推送
+      - name: 构建并推送（精简版，无浏览器）
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
-          # 一次推两个标签：latest 和本次的版本/分支名
+          build-args: |
+            WITH_BROWSER=false
           tags: |
             ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:latest
             ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:${{ github.ref_name }}
+
+      - name: 构建并推送（含 Chromium，用于浏览器登录）
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          build-args: |
+            WITH_BROWSER=true
+          tags: |
+            ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:browser
+            ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:${{ github.ref_name }}-browser

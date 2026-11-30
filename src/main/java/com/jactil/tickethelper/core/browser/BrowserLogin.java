@@ -11,23 +11,23 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * 用真实 Chromium 完成 12306 登录。
  *
- * <p>存在的理由：12306 会校验设备指纹（RAIL_DEVICEID，由页面 JS 计算）和 TLS 指纹。
- * 纯 HTTP 客户端两样都没有，所以查询会被 302 到 error.html——扫码多少次都一样。
- * 这里让浏览器把登录和指纹都做完，再把 Cookie 交给 HTTP 客户端。
- *
- * <p>比较重：Chromium 常驻内存约 300MB，登录完成后立刻关闭。
+ * <p>12306 会校验设备指纹（RAIL_DEVICEID，页面 JS 算出来的）和 TLS 指纹，
+ * 纯 HTTP 客户端两样都没有，查询会被 302 到 error.html。这里让浏览器把登录走完，
+ * 再把 Cookie 交给 HTTP 客户端——之后查询和下单仍然是普通请求，浏览器只在登录那一下用。
  */
 public final class BrowserLogin implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(BrowserLogin.class);
     private static final String LOGIN_URL = "https://kyfw.12306.cn/otn/resources/login.html";
-    private static final long QR_TTL_MS = 100_000;
+    private static final String LOGGED_IN_MARK = "/otn/view/";
+    private static final long QR_TTL_MS = 120_000;
 
     private final PersistentCookieStore cookieStore;
 
@@ -37,7 +37,7 @@ public final class BrowserLogin implements AutoCloseable {
         this.cookieStore = cookieStore;
     }
 
-    public record Started(String id, String imageBase64) {
+    public record Started(String id, String imageBase64, String selector) {
     }
 
     public enum State {
@@ -56,7 +56,6 @@ public final class BrowserLogin implements AutoCloseable {
         Page page;
     }
 
-    /** 打开登录页、点「扫码登录」、截二维码。线程不安全，全部同步。 */
     public synchronized Started start() throws Exception {
         close();
         Session s = new Session();
@@ -68,44 +67,75 @@ public final class BrowserLogin implements AutoCloseable {
             s.context = s.browser.newContext(new Browser.NewContextOptions()
                     .setLocale("zh-CN")
                     .setTimezoneId("Asia/Shanghai")
-                    .setViewportSize(1280, 800));
+                    .setViewportSize(1280, 900));
             s.page = s.context.newPage();
             s.page.navigate(LOGIN_URL, new Page.NavigateOptions().setTimeout(30_000));
             s.page.waitForLoadState();
 
-            // 切到扫码页签；不同版本结构略有差异，找不到就认为默认就是扫码
             try {
-                s.page.locator("text=扫码登录").first().click(
-                        new Locator.ClickOptions().setTimeout(3_000));
-            } catch (RuntimeException ignored) {
+                s.page.locator("text=扫码登录").first()
+                        .click(new Locator.ClickOptions().setTimeout(3_000));
+                s.page.waitForTimeout(800);
+            } catch (RuntimeException e) {
                 log.debug("没找到「扫码登录」页签，按默认布局处理");
             }
 
-            byte[] png = captureQr(s.page);
+            QrCapture qr = captureQr(s.page);
             session = s;
-            log.info("浏览器登录会话已创建 id={} 二维码 {} 字节", s.id, png.length);
-            return new Started(s.id, java.util.Base64.getEncoder().encodeToString(png));
+            log.info("浏览器登录会话 {}：二维码来自 {}（{} 字节）", s.id, qr.selector, qr.png.length);
+            return new Started(s.id, Base64.getEncoder().encodeToString(qr.png), qr.selector);
         } catch (Exception e) {
             closeQuietly(s);
             throw new Exception("启动浏览器失败：" + e.getMessage(), e);
         }
     }
 
-    private byte[] captureQr(Page page) {
-        // 12306 的二维码是 <img id="J-qrImg">，兜底再试几个常见选择器
-        String[] selectors = {"#J-qrImg", ".qr-img img", "img.qr", "canvas#qrCode"};
+    private record QrCapture(byte[] png, String selector) {
+    }
+
+    /**
+     * 拿二维码。优先直接读 <img src="data:image/..."> 的 base64——比截图稳，
+     * 不会因为选择器猜错而截成整页。
+     */
+    private QrCapture captureQr(Page page) {
+        Locator images = page.locator("img[src^='data:image']");
+        int count = images.count();
+        for (int i = 0; i < count; i++) {
+            try {
+                Locator img = images.nth(i);
+                if (!img.isVisible()) {
+                    continue;
+                }
+                String src = img.getAttribute("src");
+                if (src == null || src.length() < 2_000 || !src.contains(",")) {
+                    continue;
+                }
+                String base64 = src.substring(src.indexOf(',') + 1);
+                byte[] png = Base64.getDecoder().decode(base64);
+                if (png.length > 1_000) {
+                    return new QrCapture(png, "img[src^=data:image] 第 " + i + " 张");
+                }
+            } catch (RuntimeException ignored) {
+                // 换下一张
+            }
+        }
+
+        // 退一步：按常见容器截图
+        String[] selectors = {"#J-qrImg", ".qr-img img", "img.qr", "canvas#qrCode", ".login-qr"};
         for (String selector : selectors) {
             try {
                 Locator locator = page.locator(selector).first();
                 if (locator.count() > 0 && locator.isVisible()) {
-                    return locator.screenshot();
+                    return new QrCapture(locator.screenshot(), selector);
                 }
             } catch (RuntimeException ignored) {
-                // 换下一个选择器
+                // 换下一个
             }
         }
-        // 都找不到就整页截图，至少能扫
-        return page.screenshot();
+
+        // 最后才整页——至少还能扫
+        log.warn("没定位到二维码元素，退化为整页截图");
+        return new QrCapture(page.screenshot(), "整页截图（兜底）");
     }
 
     public synchronized Poll poll(String id) {
@@ -116,28 +146,22 @@ public final class BrowserLogin implements AutoCloseable {
             close();
             return new Poll(State.EXPIRED, null, "二维码超时，请重新点「浏览器登录」");
         }
+
         try {
-            List<com.microsoft.playwright.options.Cookie> cookies = session.context.cookies();
-            boolean hasPassport = cookies.stream()
-                    .anyMatch(c -> "_passport_session".equals(c.name));
-            if (!hasPassport) {
-                return new Poll(State.WAITING, null, "等待扫码");
+            String url = session.page.url();
+            // 关键：登录成功时页面会跳到 /otn/view/。
+            // 不能用 _passport_session 判断——匿名访客也有这个 Cookie。
+            if (!url.contains(LOGGED_IN_MARK)) {
+                return new Poll(State.WAITING, null, "等待扫码（当前页面仍是登录页）");
             }
-            // 登录成功：把浏览器里的一切 Cookie 灌进 HTTP 客户端
+
+            List<com.microsoft.playwright.options.Cookie> cookies = session.context.cookies();
             List<String> names = new ArrayList<>();
             for (com.microsoft.playwright.options.Cookie c : cookies) {
                 cookieStore.put(c.name, c.value, expiryMs(c));
                 names.add(c.name);
             }
-            String username = "";
-            try {
-                session.page.navigate("https://kyfw.12306.cn/otn/index/initMy12306Api",
-                        new Page.NavigateOptions().setTimeout(15_000));
-                String body = session.page.textContent("body");
-                username = extractUser(body);
-            } catch (RuntimeException e) {
-                log.debug("取用户名失败（不影响登录）: {}", e.getMessage());
-            }
+            String username = readUsername(session.page);
             log.info("浏览器登录成功，导入 {} 个 Cookie：{}", names.size(), names);
             close();
             return new Poll(State.LOGGED_IN, username, "登录成功，已导入 " + names.size() + " 个 Cookie");
@@ -148,20 +172,28 @@ public final class BrowserLogin implements AutoCloseable {
         }
     }
 
+    private String readUsername(Page page) {
+        try {
+            page.navigate("https://kyfw.12306.cn/otn/index/initMy12306Api",
+                    new Page.NavigateOptions().setTimeout(15_000));
+            String body = page.textContent("body");
+            if (body == null) {
+                return "";
+            }
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"user_name\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
+            return m.find() ? m.group(1) : "";
+        } catch (RuntimeException e) {
+            log.debug("取用户名失败（不影响登录）：{}", e.getMessage());
+            return "";
+        }
+    }
+
     private static long expiryMs(com.microsoft.playwright.options.Cookie cookie) {
         if (cookie.expires == null || cookie.expires <= 0) {
             return System.currentTimeMillis() + 7L * 24 * 3600 * 1000;
         }
         return (long) (cookie.expires * 1000);
-    }
-
-    private static String extractUser(String body) {
-        if (body == null) {
-            return "";
-        }
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("\"user_name\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
-        return m.find() ? m.group(1) : "";
     }
 
     public synchronized void close() {
@@ -180,7 +212,7 @@ public final class BrowserLogin implements AutoCloseable {
             if (s.browser != null) s.browser.close();
             if (s.playwright != null) s.playwright.close();
         } catch (RuntimeException e) {
-            log.debug("关闭浏览器时出错: {}", e.getMessage());
+            log.debug("关闭浏览器时出错：{}", e.getMessage());
         }
     }
 }

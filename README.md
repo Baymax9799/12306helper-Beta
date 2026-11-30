@@ -60,7 +60,16 @@ chown -R 1000:1000 /vol1/1000/docker/12306helper/data
 docker logs 12306helper | grep 口令
 ```
 
-**镜像里打包了 Chromium**（浏览器登录用），所以体积约 500MB，内存建议至少 1GB。镜像只提供 `linux/amd64`（Intel / AMD 的 x86_64）。ARM 机型（树莓派、DS220j 之类）会报 `exec format error`，需要用下面的方式自己构建。
+**两个镜像标签**：
+
+| 标签 | 大小 | 说明 |
+|---|---|---|
+| `latest` | 约 120MB | 精简版，不含浏览器。查询、下单、通知都正常，登录要用扫码 / 短信 / 粘贴 Cookie |
+| `browser` | 约 500MB | 带 headless Chromium，多一个「浏览器登录」：登录走真实浏览器，能拿到 12306 认的设备指纹 |
+
+先用 `latest`，扫码被风控就换 `browser`。换标签只改 `.env` 里的 `IMAGE` 一行。
+
+镜像只提供 `linux/amd64`（Intel / AMD 的 x86_64）。ARM 机型（树莓派、DS220j 之类）会报 `exec format error`，需要用下面的方式自己构建。
 
 镜像跟着 `main` 分支自动构建：代码推送后大约五分钟，GitHub Actions 会把新的 `latest` 推到 Docker Hub；发版时打个 `v*` tag，会额外产出同名版本标签（目前有 `v0.1.0`、`v0.2.0`）。纯文档改动不触发构建。
 

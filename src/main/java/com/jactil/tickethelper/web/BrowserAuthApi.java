@@ -16,10 +16,19 @@ public final class BrowserAuthApi {
         app.post("/api/auth/qr/browser", c -> {
             try {
                 BrowserLogin.Started started = ctx.browserLogin.start();
-                c.json(Map.of("id", started.id(), "imageBase64", started.imageBase64()));
+                c.json(Map.of("id", started.id(),
+                        "imageBase64", started.imageBase64(),
+                        "selector", started.selector()));
             } catch (Exception e) {
-                throw ApiException.serverError("启动浏览器失败：" + e.getMessage()
-                        + "（如果镜像是旧的、不含 Chromium，请先更新镜像）");
+                String msg = String.valueOf(e.getMessage());
+                boolean missing = msg.contains("Executable doesn't exist")
+                        || msg.contains("ENOENT")
+                        || msg.contains("browserType.launch");
+                if (missing) {
+                    throw ApiException.serverError("当前镜像里没有浏览器（精简版）。"
+                            + "要么换成 :browser 标签的镜像，要么用「粘贴浏览器 Cookie」登录。");
+                }
+                throw ApiException.serverError("启动浏览器失败：" + msg);
             }
         });
 
