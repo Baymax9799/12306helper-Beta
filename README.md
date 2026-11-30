@@ -64,8 +64,8 @@ docker logs 12306helper | grep 口令
 
 | 标签 | 大小 | 说明 |
 |---|---|---|
-| `latest` | 约 120MB | 精简版，不含浏览器。查询、下单、通知都正常，登录要用扫码 / 短信 / 粘贴 Cookie |
-| `browser` | 约 500MB | 带 headless Chromium，多一个「浏览器登录」：登录走真实浏览器，能拿到 12306 认的设备指纹 |
+| `latest` | 约 180MB | 精简版，不含浏览器。查询、下单、通知都正常，登录要用扫码 / 短信 / 粘贴 Cookie |
+| `browser` | 约 480MB | 带 headless Chromium，多一个「浏览器登录」：登录走真实浏览器，能拿到 12306 认的设备指纹 |
 
 先用 `latest`，扫码被风控就换 `browser`。换标签只改 `.env` 里的 `IMAGE` 一行。
 
