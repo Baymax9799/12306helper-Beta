@@ -159,6 +159,39 @@ $('auto-booking').onchange = async (e) => {
 
 $('qr-start').onclick = () => startQr();
 
+$('qr-browser').onclick = async () => {
+  clearInterval(state.qrTimer);
+  $('login-hint').textContent = '正在启动浏览器，第一次要等几秒…';
+  try {
+    const r = await api('/api/auth/qr/browser', { method: 'POST' });
+    $('qr-box').hidden = false;
+    $('qr-img').src = 'data:image/png;base64,' + r.imageBase64;
+    $('qr-msg').textContent = '请用 12306 App 扫码（浏览器会话保留 100 秒）';
+    $('login-hint').textContent = '浏览器登录中';
+    state.qrTimer = setInterval(async () => {
+      try {
+        const p = await api('/api/auth/qr/browser/' + encodeURIComponent(r.id));
+        $('qr-msg').textContent = p.message || p.state;
+        if (p.state === 'LOGGED_IN') {
+          clearInterval(state.qrTimer);
+          $('qr-box').hidden = true;
+          toast('12306 登录成功（浏览器会话）');
+          refreshStatus();
+          loadPassengers();
+        } else if (p.state === 'EXPIRED' || p.state === 'FAILED') {
+          clearInterval(state.qrTimer);
+        }
+      } catch (e) {
+        clearInterval(state.qrTimer);
+        toast(e.message, true);
+      }
+    }, 2000);
+  } catch (e) {
+    $('login-hint').textContent = e.message;
+    toast(e.message, true);
+  }
+};
+
 async function startQr() {
   clearInterval(state.qrTimer);
   try {

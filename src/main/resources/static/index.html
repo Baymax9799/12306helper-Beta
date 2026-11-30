@@ -30,10 +30,11 @@
   <main>
     <section class="card" id="login-card">
       <div class="row">
-        <button id="qr-start" class="primary">扫码登录</button>
+        <button id="qr-browser" class="primary">浏览器登录（推荐）</button>
+        <button id="qr-start" class="ghost">扫码登录（HTTP）</button>
         <button id="sms-toggle" class="ghost">短信登录</button>
         <button id="probe" class="ghost">测试会话</button>
-        <span id="login-hint" class="muted">用 12306 App 扫码</span>
+        <span id="login-hint" class="muted">浏览器登录能拿到设备指纹，最不容易被风控</span>
       </div>
       <pre id="probe-result" class="probe" hidden></pre>
       <details>

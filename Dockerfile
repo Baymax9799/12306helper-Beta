@@ -1,9 +1,8 @@
-# 构建层：只用来产出 jar
+# 构建层：产出 jar，并把 Chromium 下到固定目录
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src
 
 # 可选：国内网络下 Maven 中央仓库很慢，传 --build-arg MAVEN_MIRROR=<镜像地址> 加速。
-# 例：https://maven.aliyun.com/repository/public
 ARG MAVEN_MIRROR=
 RUN if [ -n "$MAVEN_MIRROR" ]; then \
       mkdir -p /root/.m2 && \
@@ -11,18 +10,22 @@ RUN if [ -n "$MAVEN_MIRROR" ]; then \
         > /root/.m2/settings.xml; \
     fi
 
-# 先只拷 pom，让依赖层可缓存
 COPY pom.xml .
 RUN mvn -B -q -DskipTests dependency:go-offline || true
 
 COPY src ./src
 RUN mvn -B -q -DskipTests package
 
-# 运行层：只要 JRE
+# 下载 Chromium（浏览器登录用）。装到固定路径，运行层直接拷贝。
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN mvn -q org.codehaus.mojo:exec-maven-plugin:3.1.0:java \
+      -Dexec.mainClass=com.microsoft.playwright.CLI \
+      -Dexec.args="install chromium"
+
+# 运行层
 FROM eclipse-temurin:17-jre-jammy
 
-# 时区与中文 locale 都写进文件系统，不依赖运行时再配。
-# 注意：zh_CN.UTF-8 必须先 locale-gen 出来，否则 glibc 会退回 C/POSIX 并打 setlocale 警告。
+# 时区与中文 locale
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl tzdata locales \
  && sed -i 's/^# *\(zh_CN.UTF-8\)/\1/' /etc/locale.gen \
@@ -30,23 +33,30 @@ RUN apt-get update \
  && locale-gen \
  && update-locale LANG=zh_CN.UTF-8 \
  && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
- && echo "Asia/Shanghai" > /etc/timezone \
+ && echo "Asia/Shanghai" > /etc/timezone
+
+# Chromium 运行所需系统库（headless 也要这些）
+RUN apt-get install -y --no-install-recommends \
+      libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+      libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+      libgbm1 libpango-1.0-0 libcairo2 libasound2 libxshmfence1 libx11-xcb1 \
+      fonts-liberation fonts-noto-cjk \
  && rm -rf /var/lib/apt/lists/*
 
-# 覆盖基础镜像自带的 en_US 默认值（基镜像本就有这三个变量，不算新增配置项）
 ENV LANG=zh_CN.UTF-8 \
     LANGUAGE=zh_CN:zh \
-    LC_ALL=zh_CN.UTF-8
+    LC_ALL=zh_CN.UTF-8 \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 
 RUN useradd --uid 1000 --create-home --home-dir /home/app app \
- && mkdir -p /data \
- && chown -R 1000:1000 /data /home/app
+ && mkdir -p /data /ms-playwright \
+ && chown -R 1000:1000 /data /ms-playwright /home/app
 
 WORKDIR /app
 COPY --from=build /src/target/12306helper.jar /app/app.jar
+COPY --from=build --chown=1000:1000 /ms-playwright /ms-playwright
 
-# 声明数据卷，图形界面会据此提示挂载；不写任何 ENV，避免创建容器时被预填一堆英文默认值。
-# 端口默认 28080、数据目录默认 /data，都由程序内部兜底。
+# 声明数据卷，图形界面会据此提示挂载；不写业务 ENV，避免创建容器时被预填。
 VOLUME ["/data"]
 
 USER 1000
@@ -55,4 +65,4 @@ EXPOSE 28080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT:-28080}/healthz" || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--Xms128m -Xmx384m} -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--Xms256m -Xmx768m} -jar /app/app.jar"]

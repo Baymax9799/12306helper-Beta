@@ -150,6 +150,29 @@ public final class PersistentCookieStore implements CookieJar {
         }
     }
 
+    /** 直接把浏览器里拿到的 Cookie 放进来（供浏览器登录模式使用）。 */
+    public void put(String name, String value, long expiresAt) {
+        if (name == null || name.isBlank()) {
+            return;
+        }
+        lock.lock();
+        try {
+            Cookie cookie = new Cookie.Builder()
+                    .name(name)
+                    .value(value == null ? "" : value)
+                    .domain(DEFAULT_DOMAIN)
+                    .path("/")
+                    .expiresAt(expiresAt > System.currentTimeMillis()
+                            ? expiresAt
+                            : System.currentTimeMillis() + 7L * 24 * 3600 * 1000)
+                    .build();
+            cookies.put(name, cookie);
+            flush();
+        } finally {
+            lock.unlock();
+        }
+    }
+
     public int size() {
         lock.lock();
         try {
