@@ -14,6 +14,8 @@ const state = {
   qr: null,
   qrTimer: null,
   filter: { depart: [0, 24], arrive: [0, 24], types: null, onlyTicket: false, onlySeat: false },
+  // 自定义起止：用分钟表示，null 表示没设
+  custom: { depart: [null, null], arrive: [null, null] },
 };
 
 async function api(path, options = {}) {
@@ -421,9 +423,33 @@ function toMinutes(hhmm) {
   return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
 }
 
+/** 自定义区间优先于时段按钮。空值表示不限制那一侧。 */
+function customRange(key) {
+  const [from, to] = state.custom[key];
+  if (from === null && to === null) {
+    return null;
+  }
+  return [from === null ? 0 : from, to === null ? 24 * 60 : to];
+}
+
 function inWindow(minutes, range) {
-  if (minutes < 0) return range[0] === 0 && range[1] === 24;
-  return minutes >= range[0] * 60 && minutes < range[1] * 60;
+  if (minutes < 0) {
+    return range === null || (range[0] === 0 && range[1] === 24 * 60);
+  }
+  if (range === null) {
+    return true;
+  }
+  return minutes >= range[0] && minutes <= range[1];
+}
+
+/** 时段筛选：自定义区间 > 分段按钮 > 全部。 */
+function windowFor(key) {
+  const custom = customRange(key);
+  if (custom) {
+    return custom;
+  }
+  const [from, to] = state.filter[key];
+  return [from * 60, to * 60];
 }
 
 /** 当前勾选的席别名。 */
@@ -442,9 +468,11 @@ function seatHasTicket(train, names) {
 
 function applyFilters() {
   const f = state.filter;
+  const departWindow = windowFor('depart');
+  const arriveWindow = windowFor('arrive');
   state.filtered = state.trains.filter((t) => {
-    if (!inWindow(toMinutes(t.startTime), f.depart)) return false;
-    if (!inWindow(toMinutes(t.arriveTime), f.arrive)) return false;
+    if (!inWindow(toMinutes(t.startTime), departWindow)) return false;
+    if (!inWindow(toMinutes(t.arriveTime), arriveWindow)) return false;
     if (f.types && !f.types.some((p) => (t.trainNo || '').toUpperCase().startsWith(p))) return false;
     if (f.onlyTicket && !Object.values(t.seats).some((s) => s.available)) return false;
     if (f.onlySeat) {
@@ -455,6 +483,31 @@ function applyFilters() {
   });
   renderTrains();
 }
+
+/** 自定义时间输入：填了就覆盖时段按钮，清空就退回按钮。 */
+function wireCustomTime(id, key) {
+  $(id + '-from').addEventListener('input', (e) => { setCustom(key, 0, e.target.value); });
+  $(id + '-to').addEventListener('input', (e) => { setCustom(key, 1, e.target.value); });
+}
+
+function setCustom(key, index, value) {
+  const minutes = value ? toMinutes(value) : null;
+  state.custom[key][index] = minutes;
+  const otherSide = state.custom[key][index === 0 ? 1 : 0];
+  const buttons = $('seg-' + key).querySelectorAll('button');
+  if (minutes !== null || otherSide !== null) {
+    // 用了自定义时间，时段按钮全部取消选中
+    buttons.forEach((b) => b.classList.remove('on'));
+  } else {
+    // 两侧都清空，退回「全部」
+    buttons[0].classList.add('on');
+    state.filter[key] = [0, 24];
+  }
+  applyFilters();
+}
+
+wireCustomTime('depart', 'depart');
+wireCustomTime('arrive', 'arrive');
 
 function renderTrains() {
   if (!state.trains.length) {
