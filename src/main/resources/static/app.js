@@ -8,10 +8,12 @@ const state = {
   dest: null,
   dates: [],
   trains: [],
+  filtered: [],
   picked: new Set(),
   lastEventId: 0,
   qr: null,
   qrTimer: null,
+  filter: { depart: [0, 24], arrive: [0, 24], types: null, onlyTicket: false, onlySeat: false },
 };
 
 async function api(path, options = {}) {
@@ -380,8 +382,8 @@ $('btn-query').onclick = async () => {
     });
     state.trains = r.trains;
     state.picked.clear();
-    $('query-msg').textContent = `${state.dates[0]} 共 ${r.total} 趟，显示 ${r.count} 趟`;
-    renderTrains();
+    applyFilters();
+    $('query-msg').textContent = `${state.dates[0]} 共 ${r.total} 趟`;
   } catch (e) {
     $('query-msg').textContent = e.message;
     // 被 12306 拒了就把登录卡片展开，别让用户找不到重新登录的地方
@@ -389,20 +391,91 @@ $('btn-query').onclick = async () => {
   }
 };
 
+/** 时段按钮：0 表示「全部」，点它就是重置。 */
+function wireSeg(id, key) {
+  const box = $(id);
+  box.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-from]') || e.target.closest('button[data-prefix]');
+    if (!btn) return;
+    [...box.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b === btn));
+    if (btn.dataset.prefix !== undefined) {
+      state.filter.types = btn.dataset.prefix ? btn.dataset.prefix.split(',') : null;
+    } else if (btn.dataset.to === undefined) {
+      state.filter[key] = [0, 24];
+    } else {
+      state.filter[key] = [Number(btn.dataset.from), Number(btn.dataset.to)];
+    }
+    applyFilters();
+  });
+}
+wireSeg('seg-depart', 'depart');
+wireSeg('seg-arrive', 'arrive');
+wireSeg('seg-type', 'types');
+
+$('f-only-ticket').onchange = (e) => { state.filter.onlyTicket = e.target.checked; applyFilters(); };
+$('f-only-seat').onchange = (e) => { state.filter.onlySeat = e.target.checked; applyFilters(); };
+
+/** 时刻字符串 "08:05" → 分钟数；解析不了返回 -1。 */
+function toMinutes(hhmm) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+}
+
+function inWindow(minutes, range) {
+  if (minutes < 0) return range[0] === 0 && range[1] === 24;
+  return minutes >= range[0] * 60 && minutes < range[1] * 60;
+}
+
+/** 当前勾选的席别名。 */
+function pickedSeatNames() {
+  const box = $('seat-box');
+  if (!box) return [];
+  return [...box.querySelectorAll('input:checked')].map((i) => i.value);
+}
+
+function seatHasTicket(train, names) {
+  return names.some((n) => {
+    const s = train.seats[n];
+    return s && s.available;
+  });
+}
+
+function applyFilters() {
+  const f = state.filter;
+  state.filtered = state.trains.filter((t) => {
+    if (!inWindow(toMinutes(t.startTime), f.depart)) return false;
+    if (!inWindow(toMinutes(t.arriveTime), f.arrive)) return false;
+    if (f.types && !f.types.some((p) => (t.trainNo || '').toUpperCase().startsWith(p))) return false;
+    if (f.onlyTicket && !Object.values(t.seats).some((s) => s.available)) return false;
+    if (f.onlySeat) {
+      const names = pickedSeatNames();
+      if (names.length && !seatHasTicket(t, names)) return false;
+    }
+    return true;
+  });
+  renderTrains();
+}
+
 function renderTrains() {
   if (!state.trains.length) {
     $('train-table').innerHTML = '<p class="muted">没有查到车次</p>';
     $('train-count').textContent = '';
     return;
   }
-  const rows = state.trains.map((t, i) => {
+  if (!state.filtered.length) {
+    $('train-table').innerHTML = `<p class="muted">筛选后没有符合条件的车次（共 ${state.trains.length} 趟）</p>`;
+    $('train-count').textContent = `筛选后 0 / ${state.trains.length}`;
+    return;
+  }
+  const rows = state.filtered.map((t) => {
+    const on = state.picked.has(t.trainNo);
     const seats = Object.entries(t.seats).map(([name, s]) => {
       const price = s.price ? `¥${s.price}` : '';
       const count = s.count > 0 ? `${s.count}张` : (s.raw || '无');
       return `<span class="seat ${s.available ? 'ok' : 'off'}">${escapeHtml(name)} ${escapeHtml(count)}${price ? ' · ' + price : ''}</span>`;
     }).join('');
-    return `<tr>
-      <td><input type="checkbox" class="train-pick" data-idx="${i}"></td>
+    return `<tr class="${on ? 'picked' : ''}">
+      <td><input type="checkbox" class="train-pick" data-no="${escapeHtml(t.trainNo)}" ${on ? 'checked' : ''}></td>
       <td class="mono">${escapeHtml(t.trainNo)}</td>
       <td>${escapeHtml(t.startTime)}<div class="muted">${escapeHtml(t.fromName)}</div></td>
       <td>${escapeHtml(t.arriveTime)}<div class="muted">${escapeHtml(t.toName)}</div></td>
@@ -413,15 +486,19 @@ function renderTrains() {
   $('train-table').innerHTML = `<table class="trains">
     <thead><tr><th></th><th>车次</th><th>出发</th><th>到达</th><th>历时</th><th>席别 / 余票 / 票价</th></tr></thead>
     <tbody>${rows}</tbody></table>`;
-  $('train-count').textContent = `已选 ${state.picked.size} 趟`;
+  $('train-count').textContent = state.filtered.length === state.trains.length
+    ? `已选 ${state.picked.size} 趟 · 共 ${state.trains.length}`
+    : `已选 ${state.picked.size} 趟 · 筛选后 ${state.filtered.length} / ${state.trains.length}`;
 }
 
 $('train-table').addEventListener('change', (e) => {
   const box = e.target.closest('.train-pick');
   if (!box) return;
-  const train = state.trains[Number(box.dataset.idx)];
-  if (box.checked) state.picked.add(train.trainNo); else state.picked.delete(train.trainNo);
-  $('train-count').textContent = `已选 ${state.picked.size} 趟`;
+  if (box.checked) state.picked.add(box.dataset.no); else state.picked.delete(box.dataset.no);
+  box.closest('tr').classList.toggle('picked', box.checked);
+  $('train-count').textContent = state.filtered.length === state.trains.length
+    ? `已选 ${state.picked.size} 趟 · 共 ${state.trains.length}`
+    : `已选 ${state.picked.size} 趟 · 筛选后 ${state.filtered.length} / ${state.trains.length}`;
 });
 
 /* ---------------- 乘客 / 席别 ---------------- */
@@ -449,6 +526,10 @@ async function loadMeta() {
   $('seat-box').innerHTML = state.seats.map((s) =>
     `<label class="chip"><input type="checkbox" value="${escapeHtml(s)}" ${s === '二等座' ? 'checked' : ''}> ${escapeHtml(s)}</label>`
   ).join('');
+  // 勾选席别会影响「选中席别有票」筛选，跟着重算
+  $('seat-box').addEventListener('change', () => {
+    if (state.filter.onlySeat && state.trains.length) applyFilters();
+  });
 }
 
 /* ---------------- 开始抢票 ---------------- */

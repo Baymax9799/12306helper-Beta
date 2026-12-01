@@ -98,7 +98,45 @@
         <h2>车次</h2>
         <span id="train-count" class="muted"></span>
       </div>
-      <div id="train-table" class="result"></div>
+
+      <div id="filters" class="filters">
+        <div class="filter">
+          <label>出发时段</label>
+          <div class="seg" id="seg-depart">
+            <button type="button" data-from="0" class="on">全部</button>
+            <button type="button" data-from="0" data-to="6">凌晨</button>
+            <button type="button" data-from="6" data-to="12">上午</button>
+            <button type="button" data-from="12" data-to="18">下午</button>
+            <button type="button" data-from="18" data-to="24">晚上</button>
+          </div>
+        </div>
+        <div class="filter">
+          <label>到达时段</label>
+          <div class="seg" id="seg-arrive">
+            <button type="button" class="on">全部</button>
+            <button type="button" data-from="0" data-to="6">凌晨</button>
+            <button type="button" data-from="6" data-to="12">上午</button>
+            <button type="button" data-from="12" data-to="18">下午</button>
+            <button type="button" data-from="18" data-to="24">晚上</button>
+          </div>
+        </div>
+        <div class="filter">
+          <label>车次类型</label>
+          <div class="seg" id="seg-type">
+            <button type="button" class="on">全部</button>
+            <button type="button" data-prefix="G">高铁 G</button>
+            <button type="button" data-prefix="D">动车 D</button>
+            <button type="button" data-prefix="K,T,Z">普速</button>
+          </div>
+        </div>
+        <div class="filter">
+          <label>只看</label>
+          <label class="check"><input type="checkbox" id="f-only-ticket"> 有票</label>
+          <label class="check"><input type="checkbox" id="f-only-seat"> 选中席别有票</label>
+        </div>
+      </div>
+
+      <div id="train-table" class="result train-scroll"></div>
     </section>
 
     <section class="card">
