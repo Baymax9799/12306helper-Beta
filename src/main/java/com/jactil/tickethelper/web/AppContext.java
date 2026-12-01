@@ -253,6 +253,19 @@ public final class AppContext implements AutoCloseable {
         store.appendEvent(null, "WARN", "12306 拒绝了这个请求：" + this.needReloginReason);
     }
 
+    /**
+     * 请求成功时清除「需要重新登录」。
+     *
+     * <p>之前只置位不清除，一次失败就把标记留到进程死亡，
+     * 于是即使后来测试会话返回 200，页面还是一直红着。
+     */
+    public void clearNeedRelogin() {
+        if (needReloginReason != null) {
+            needReloginReason = null;
+            store.appendEvent(null, "INFO", "12306 请求恢复正常，已清除重新登录提示");
+        }
+    }
+
     public String needReloginReason() {
         return needReloginReason;
     }

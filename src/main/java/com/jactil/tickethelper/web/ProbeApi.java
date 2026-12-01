@@ -45,14 +45,21 @@ public final class ProbeApi {
             String date = LocalDate.now().plusDays(1).toString();
             Step query = step(ctx, String.format(QUERY, date));
 
+            // 探针成功即代表会话可用，顺手把之前的红字清掉
+            if (query.status() == 200 || init.status() == 200) {
+                ctx.clearNeedRelogin();
+            }
+
             boolean hasRail = ctx.client.store().railDeviceId() != null;
             String verdict;
             if (query.status() == 200) {
-                verdict = "会话正常，可以直接查票";
+                verdict = hasRail
+                        ? "会话正常，可以查票"
+                        : "会话可用：余票接口返回 200。没有 RAIL_DEVICEID 不影响查询";
             } else if (query.location() != null && query.location().contains("error.html")) {
                 verdict = hasRail
                         ? "有设备指纹但请求仍被拒：多半是 TLS 指纹或 IP 被风控，纯 HTTP 客户端绕不过"
-                        : "缺 RAIL_DEVICEID 设备指纹：12306 认为这不是真实浏览器，需要浏览器生成的会话";
+                        : "缺 RAIL_DEVICEID 设备指纹，且请求被拒：需要用浏览器登录或粘贴浏览器 Cookie";
             } else if (query.location() != null && query.location().contains("login")) {
                 verdict = "会话已过期，重新扫码登录即可";
             } else {
