@@ -40,12 +40,14 @@ public final class LeftTicketQuery {
     public List<TrainRow> query(LocalDate date, String fromCode, String toCode,
                                 String purposeCodes, Function<String, String> stationName) throws IOException {
         warmUp();
+        // 只带 12306 前端真正会带的参数。
+        // 多出来的 _json_att= 空参数会被判成非浏览器请求，302 到 error.html——
+        // 这是实测出来的：同样的地址，去掉这个参数返回 200，带上就 302。
         HttpUrl url = HttpUrl.get(BASE).newBuilder()
                 .addQueryParameter("leftTicketDTO.train_date", date.toString())
                 .addQueryParameter("leftTicketDTO.from_station", fromCode)
                 .addQueryParameter("leftTicketDTO.to_station", toCode)
                 .addQueryParameter("purpose_codes", purposeCodes)
-                .addQueryParameter("_json_att", "")
                 .build();
         lastQueryUrl = url.toString();
         String body;

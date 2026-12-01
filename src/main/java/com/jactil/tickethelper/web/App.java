@@ -51,6 +51,8 @@ public final class App {
                 .contentType("text/html; charset=utf-8").result(load("/static/index.html")));
         app.get("/app.js", c -> c.header("Cache-Control", "no-cache, must-revalidate")
                 .contentType("application/javascript; charset=utf-8").result(load("/static/app.js")));
+        app.get("/probe.js", c -> c.header("Cache-Control", "no-cache, must-revalidate")
+                .contentType("application/javascript; charset=utf-8").result(load("/static/probe.js")));
         app.get("/style.css", c -> c.header("Cache-Control", "no-cache, must-revalidate")
                 .contentType("text/css; charset=utf-8").result(load("/static/style.css")));
     }
