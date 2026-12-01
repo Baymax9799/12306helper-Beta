@@ -30,6 +30,13 @@ public final class LeftTicketQuery {
         return query(date, fromCode, toCode, "ADULT", code -> null);
     }
 
+    /** 最近一次实际发出的 URL，排障用。 */
+    public String lastQueryUrl() {
+        return lastQueryUrl;
+    }
+
+    private volatile String lastQueryUrl = "";
+
     public List<TrainRow> query(LocalDate date, String fromCode, String toCode,
                                 String purposeCodes, Function<String, String> stationName) throws IOException {
         warmUp();
@@ -40,11 +47,12 @@ public final class LeftTicketQuery {
                 .addQueryParameter("purpose_codes", purposeCodes)
                 .addQueryParameter("_json_att", "")
                 .build();
+        lastQueryUrl = url.toString();
         String body;
         try {
             body = client.getFollowOneRedirect(url.toString());
         } catch (TicketClient.RedirectedException e) {
-            throw new IOException(describeRedirect(e), e);
+            throw new IOException(describeRedirect(e) + " | 请求地址：" + url, e);
         }
         return TicketParser.parse(body, stationName);
     }

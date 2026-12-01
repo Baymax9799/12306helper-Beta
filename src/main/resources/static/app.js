@@ -252,8 +252,12 @@ $('probe').onclick = async () => {
     $('probe-result').textContent =
       `设备指纹 RAIL_DEVICEID：${r.hasRailDeviceId ? '有' : '没有'}\n` +
       `Cookie（${r.cookieNames.length} 个）：${r.cookieNames.join(', ') || '空'}\n` +
-      `打开查票页：${r.initPage.status} ${r.initPage.location || ''}\n` +
-      `真实查一次余票：${r.queryTicket.status} ${r.queryTicket.location || ''}`;
+      `打开查票页：${r.initPage.status}\n` +
+      `探针查询（固定 GZQ→IOQ）：${r.probeQuery.status}\n` +
+      `  ${r.probeUrl}\n` +
+      `界面查询（同一条代码路径）：${r.uiQuery.status}\n` +
+      `  ${r.uiQuery.note || ''}\n` +
+      `结论：${r.verdict}`;
   } catch (e) {
     $('login-hint').textContent = e.message;
   }
