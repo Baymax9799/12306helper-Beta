@@ -22,12 +22,18 @@ public final class StationRegistry {
     private static final Logger log = LoggerFactory.getLogger(StationRegistry.class);
     public static final String SOURCE_URL = "https://kyfw.12306.cn/otn/resources/js/framework/station_name.js";
 
-    public record Station(String code, String name, String pinyin) {
+    public record Station(String code, String name, String pinyin, String city) {
+        /** 北京西 → 北京；用于「同城车站」分组。 */
+        public String cityName() {
+            return city == null || city.isBlank() ? name : city;
+        }
     }
 
     private final Map<String, String> nameToCode = new LinkedHashMap<>();
     private final Map<String, String> codeToName = new LinkedHashMap<>();
     private final List<Station> all = new ArrayList<>();
+    /** 城市名 → 该城市的车站，顺序按站点库原顺序。 */
+    private final Map<String, List<Station>> cityToStations = new LinkedHashMap<>();
 
     public int size() {
         return all.size();
@@ -52,10 +58,12 @@ public final class StationRegistry {
             String name = f[1].trim();
             String code = f[2].trim();
             String pinyin = f.length > 3 ? f[3].trim() : "";
+            // 第 8 段是所属城市（「北京南」填的「北京」），用来做同城分组
+            String city = f.length > 7 ? f[7].trim() : "";
             if (name.isEmpty() || code.length() != 3) {
                 continue;
             }
-            parsed.add(new Station(code, name, pinyin));
+            parsed.add(new Station(code, name, pinyin, city));
         }
         if (parsed.isEmpty()) {
             log.warn("站点库解析结果为空，保留旧缓存");
@@ -65,13 +73,45 @@ public final class StationRegistry {
             nameToCode.clear();
             codeToName.clear();
             all.clear();
+            cityToStations.clear();
             for (Station s : parsed) {
                 nameToCode.put(s.name(), s.code());
                 codeToName.putIfAbsent(s.code(), s.name());
                 all.add(s);
+                // 同城分组：北京南 / 北京西 都归到「北京」下，供查询时一次性带上
+                cityToStations.computeIfAbsent(s.cityName(), k -> new ArrayList<>()).add(s);
             }
         }
-        log.info("站点库已加载：{} 个", parsed.size());
+        log.info("站点库已加载：{} 个车站，{} 个城市", parsed.size(), cityToStations.size());
+    }
+
+    /**
+     * 某个城市下的车站（不含自身之外的推断）。
+     * 传城市名「广州」返回 广州、广州东、广州南、广州北；传车站名也按它所属城市返回。
+     */
+    public synchronized List<Station> cityStations(String cityOrStation) {
+        if (cityOrStation == null || cityOrStation.isBlank()) {
+            return List.of();
+        }
+        String key = cityOrStation.trim();
+        String code = nameToCode.get(key);
+        if (code != null) {
+            for (Station s : all) {
+                if (s.code().equals(code)) {
+                    return cityToStations.getOrDefault(s.cityName(), List.of(s));
+                }
+            }
+        }
+        List<Station> direct = cityToStations.get(key);
+        if (direct != null) {
+            return direct;
+        }
+        return List.of();
+    }
+
+    /** 所有城市名（去重、保持站点库顺序），供前端城市一览。 */
+    public synchronized List<String> cities() {
+        return new ArrayList<>(cityToStations.keySet());
     }
 
     /**

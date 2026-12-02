@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** 立即查询余票（不建任务），用于页面上的「先看看有没有票」。 */
 public final class QueryApi {
@@ -19,7 +20,8 @@ public final class QueryApi {
     private QueryApi() {
     }
 
-    public record QueryRequest(String date, String from, String to) {
+    public record QueryRequest(String date, String from, String to,
+                               java.util.List<String> fromCodes, java.util.List<String> toCodes) {
     }
 
     public static void register(Javalin app, AppContext ctx) {
@@ -41,17 +43,45 @@ public final class QueryApi {
             if (date.isAfter(today.plusDays(14))) {
                 throw ApiException.badRequest("12306 只放 15 天内的票，最远能查到 " + today.plusDays(14));
             }
-            String from = resolve(ctx, req.from());
-            String to = resolve(ctx, req.to());
+            List<String> fromCodes = codes(ctx, req.fromCodes());
+            List<String> toCodes = codes(ctx, req.toCodes());
+            String from = fromCodes.isEmpty() ? resolve(ctx, req.from()) : fromCodes.get(0);
+            String to = toCodes.isEmpty() ? resolve(ctx, req.to()) : toCodes.get(0);
             if (from.equals(to)) {
                 throw ApiException.badRequest("出发站和到达站不能相同");
+            }
+            if (fromCodes.isEmpty()) {
+                fromCodes = List.of(from);
+            }
+            if (toCodes.isEmpty()) {
+                toCodes = List.of(to);
             }
             if (!ctx.loggedIn()) {
                 throw ApiException.conflict("还没登录 12306，请先扫码登录");
             }
-            List<TrainRow> trains;
+            // 一个出发站 × 一个到达站算一次查询；最多 3×3，避免把 12306 打太狠
+            Set<String> seen = new java.util.LinkedHashSet<>();
+            List<TrainRow> trains = new ArrayList<>();
+            int queried = 0;
             try {
-                trains = ctx.query.query(date, from, to, "ADULT", ctx.stations::nameOf);
+                outer:
+                for (String f : fromCodes.subList(0, Math.min(3, fromCodes.size()))) {
+                    for (String t : toCodes.subList(0, Math.min(3, toCodes.size()))) {
+                        if (f.equals(t)) {
+                            continue;
+                        }
+                        if (queried > 0 && !ctx.limiter.acquire()) {
+                            break outer;
+                        }
+                        queried++;
+                        for (TrainRow row : ctx.query.query(date, f, t, "ADULT", ctx.stations::nameOf)) {
+                            // 同一趟车可能被多个站组合返回，按车次去重
+                            if (seen.add(row.trainNo())) {
+                                trains.add(row);
+                            }
+                        }
+                    }
+                }
                 ctx.clearNeedRelogin();
             } catch (IOException e) {
                 if (e.getCause() instanceof com.jactil.tickethelper.core.client.TicketClient.RedirectedException) {
@@ -59,8 +89,12 @@ public final class QueryApi {
                     ctx.markNeedRelogin(e.getMessage());
                     throw ApiException.conflict(e.getMessage());
                 }
-                throw ApiException.serverError("查询失败：" + e.getMessage());
+                // 已经查到一部分就先把结果给出去，别因为一个组合失败整页空白
+                if (trains.isEmpty()) {
+                    throw ApiException.serverError("查询失败：" + e.getMessage());
+                }
             }
+            trains.sort(java.util.Comparator.comparing(TrainRow::startTime));
             List<Map<String, Object>> out = new ArrayList<>();
             for (TrainRow t : trains) {
                 if (out.size() >= MAX_TRAINS) {
@@ -70,6 +104,20 @@ public final class QueryApi {
             }
             c.json(Map.of("count", out.size(), "total", trains.size(), "trains", out));
         });
+    }
+
+    /** 前端传来的站码列表：只保留认识的，去重。 */
+    private static List<String> codes(AppContext ctx, java.util.List<String> raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        return raw.stream()
+                .filter(java.util.Objects::nonNull)
+                .map(String::trim)
+                .map(String::toUpperCase)
+                .filter(code -> code.length() == 3 && ctx.stations.knows(code))
+                .distinct()
+                .collect(java.util.stream.Collectors.toList());
     }
 
     private static String resolve(AppContext ctx, String raw) {

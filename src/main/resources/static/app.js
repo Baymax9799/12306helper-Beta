@@ -16,6 +16,9 @@ const state = {
   filter: { depart: [0, 24], arrive: [0, 24], types: null, onlyTicket: false, onlySeat: false },
   // 自定义起止：用分钟表示，null 表示没设
   custom: { depart: [null, null], arrive: [null, null] },
+  // 站点多选：每个方向一份 { city, codes:Set, stations:[{code,name}] }
+  pick: { from: { city: null, codes: new Set(), stations: [] },
+          to: { city: null, codes: new Set(), stations: [] } },
 };
 
 async function api(path, options = {}) {
@@ -328,12 +331,83 @@ function wireStation(input, list, key) {
     state[key] = { code: item.dataset.code, name: item.dataset.name };
     input.value = item.dataset.name;
     list.hidden = true;
+    // 选好站之后，把同城的其它车站也列出来让他勾
+    loadCityStations(key === 'origin' ? 'from' : 'to');
   });
   input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 150));
 }
 
 wireStation($('from-input'), $('from-list'), 'origin');
 wireStation($('to-input'), $('to-list'), 'dest');
+
+/* ---------------- 同城车站多选 ---------------- */
+
+/**
+ * 选中一个城市后，把该城市所有站列成可勾选的按钮。
+ * 勾哪些站，查询就带哪些站——和 12306 App 的「同城车站」是一个意思。
+ */
+async function loadCityStations(direction) {
+  const city = direction === 'from' ? state.origin : state.dest;
+  if (!city) return;
+  try {
+    const rows = await api('/api/stations/city?q=' + encodeURIComponent(city.name));
+    const pick = state.pick[direction];
+    pick.city = city.name;
+    pick.stations = rows;
+    // 默认勾选用户输入的那个站，其余留给用户手动加
+    pick.codes = new Set([city.code]);
+    renderCityPicker(direction);
+  } catch (e) {
+    toast(e.message, true);
+  }
+}
+
+function renderCityPicker(direction) {
+  const pick = state.pick[direction];
+  const cityBox = $(direction + '-cities');
+  const stationBox = $(direction + '-stations');
+  if (!pick.stations.length) {
+    cityBox.innerHTML = '';
+    stationBox.innerHTML = '';
+    return;
+  }
+  cityBox.innerHTML = `<span class="seg-static">${escapeHtml(pick.city)} 共 ${pick.stations.length} 个站</span>`;
+  stationBox.innerHTML = pick.stations.map((s) =>
+    `<label class="chip ${pick.codes.has(s.code) ? 'on' : ''}">
+       <input type="checkbox" data-dir="${direction}" value="${escapeHtml(s.code)}"
+              ${pick.codes.has(s.code) ? 'checked' : ''}> ${escapeHtml(s.name)}
+     </label>`
+  ).join('');
+  $('station-picker').hidden = false;
+}
+
+/** 站码增减后同步说明文字。 */
+function syncStationHint() {
+  const f = state.pick.from;
+  const t = state.pick.to;
+  const fCodes = [...f.codes];
+  const tCodes = [...t.codes];
+  if (!fCodes.length || !tCodes.length) return;
+  const fNames = f.stations.filter((s) => fCodes.includes(s.code)).map((s) => s.name);
+  const tNames = t.stations.filter((s) => tCodes.includes(s.code)).map((s) => s.name);
+  $('query-msg').textContent = `${fNames.join('/')} → ${tNames.join('/')}（${fCodes.length}×${tCodes.length} 组查询）`;
+}
+
+$('station-picker').addEventListener('change', (e) => {
+  const box = e.target.closest('input[type=checkbox]');
+  if (!box) return;
+  const dir = box.dataset.dir;
+  const pick = state.pick[dir];
+  if (box.checked) pick.codes.add(box.value); else pick.codes.delete(box.value);
+  // 至少留一个站，否则没法查
+  if (!pick.codes.size) {
+    box.checked = true;
+    pick.codes.add(box.value);
+    toast('至少保留一个车站', true);
+  }
+  box.closest('label').classList.toggle('on', box.checked);
+  syncStationHint();
+});
 
 // 有些浏览器点了日期框只聚焦、不弹日历，这里主动唤出
 $('date-input').addEventListener('click', () => {
@@ -380,7 +454,13 @@ $('btn-query').onclick = async () => {
   try {
     const r = await api('/api/query', {
       method: 'POST',
-      body: JSON.stringify({ date: state.dates[0], from: state.origin.code, to: state.dest.code }),
+      body: JSON.stringify({
+        date: state.dates[0],
+        from: state.origin.code,
+        to: state.dest.code,
+        fromCodes: [...state.pick.from.codes],
+        toCodes: [...state.pick.to.codes],
+      }),
     });
     state.trains = r.trains;
     state.picked.clear();

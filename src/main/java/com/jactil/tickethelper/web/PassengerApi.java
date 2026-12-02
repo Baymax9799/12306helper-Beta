@@ -66,6 +66,15 @@ public final class PassengerApi {
             c.json(out);
         });
 
+        // 同城车站：传「广州」或「广州南」都返回该城市全部车站
+        app.get("/api/stations/city", c -> {
+            String q = c.queryParam("q");
+            List<Map<String, Object>> out = new ArrayList<>();
+            for (StationRegistry.Station s : ctx.stations.cityStations(q)) {
+                out.add(Map.of("code", s.code(), "name", s.name()));
+            }
+            c.json(out);
+        });
         app.post("/api/stations/refresh", c -> {
             ctx.loadStations();
             c.json(Map.of("count", ctx.stations.size()));

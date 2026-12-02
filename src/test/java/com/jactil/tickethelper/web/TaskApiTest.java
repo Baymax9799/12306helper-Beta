@@ -72,7 +72,7 @@ class TaskApiTest {
 
     private String taskJson(String from, String to) {
         return "{\"name\":\"回上海\",\"mode\":\"GRAB\",\"from\":\"" + from + "\",\"to\":\"" + to + "\","
-                + "\"dates\":[\"2026-12-02\",\"2026-12-01\"],\"trains\":[],\"seatTypes\":[\"二等座\"],"
+                + "\"dates\":[\"2026-12-04\",\"2026-12-03\"],\"trains\":[],\"seatTypes\":[\"二等座\"],"
                 + "\"passengerIds\":[],\"intervalMs\":1000,\"startAt\":\"\"}";
     }
 
@@ -83,7 +83,7 @@ class TaskApiTest {
         assertEquals(201, created.statusCode(), created.body());
         assertTrue(created.body().contains("\"from\":\"IZQ\""), created.body());
         assertTrue(created.body().contains("\"fromName\":\"广州南\""), created.body());
-        assertTrue(created.body().indexOf("2026-12-01") < created.body().indexOf("2026-12-02"),
+        assertTrue(created.body().indexOf("2026-12-03") < created.body().indexOf("2026-12-04"),
                 "日期应升序：" + created.body());
 
         HttpResponse<String> list = send("GET", "/api/tasks", null);
