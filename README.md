@@ -184,6 +184,19 @@ ARM 再加 `--platform linux/arm64`。
 
 ---
 
+## 更新记录
+
+每次修复和新增都记在 [CHANGELOG.md](CHANGELOG.md)，按版本倒序，写清楚之前是什么样、现在是什么样。
+
+升级到最新版：
+
+```bash
+docker compose -f docker-compose.hub.yml pull
+docker compose -f docker-compose.hub.yml up -d
+```
+
+---
+
 ## 常见问题
 
 <details>
