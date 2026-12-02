@@ -64,23 +64,36 @@ docker logs 12306helper | grep 口令
 
 镜像只提供 `linux/amd64`（Intel / AMD 的 x86_64）。ARM 机型（树莓派、DS220j 之类）会报 `exec format error`，需要用下面的方式自己构建。
 
-镜像跟着 `main` 分支自动构建：代码推送后大约五分钟，GitHub Actions 会把新的 `latest` 推到 Docker Hub；发版时打个 `v*` tag，会额外产出同名版本标签（目前最新是 `v0.3.0`）。纯文档改动不触发构建。
+### 镜像标签
 
-**建议用固定版本**，不要用会漂移的 `latest`：
+`latest` 跟随 `main` 分支，每次代码推送后约五分钟自动重建。发版时会额外产出 `v*` 形式的版本标签，与发版时刻的代码一致。
+
+`.env` 里指定标签：
 
 ```
-IMAGE=baymax9799/12306helper:v0.3.0
+IMAGE=baymax9799/12306helper:latest
 ```
 
-这样别人复现问题时，版本号是有意义的；`latest` 适合想一直跟最新代码的人。
+需要锁定版本时换成版本号，例如 `v0.3.0`。
 
-更新到最新版（数据在挂载目录里，删容器不影响）：
+### 更新
+
+```bash
+docker compose -f docker-compose.hub.yml pull
+docker compose -f docker-compose.hub.yml up -d
+```
+
+compose 文件里设了 `pull_policy: always`，`up -d` 会自动拉取新镜像并重建容器。数据库、会话、配置都在挂载的 `data` 目录里，重建容器不受影响。
+
+用 `docker run` 部署的话：
 
 ```bash
 docker pull baymax9799/12306helper:latest
 docker rm -f 12306helper
-# 再执行上面那条 docker run
+# 重新执行部署时的 docker run 命令
 ```
+
+各版本的变更见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 
