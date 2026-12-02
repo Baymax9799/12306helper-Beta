@@ -288,3 +288,21 @@ table.trains tbody tr:hover { background: rgba(255, 255, 255, .03); }
   background: rgba(47, 129, 247, .12);
 }
 .station-chips .chip input { width: auto; margin: 0; }
+
+/* 站点筛选：多选高亮按钮 */
+.filter-stations { width: 100%; }
+.seg-multi { flex-wrap: wrap; border: 0; border-radius: 0; gap: 6px; }
+.seg-multi button {
+  border: 1px solid var(--line) !important;
+  border-radius: 999px !important;
+  padding: 4px 12px;
+  font-size: 12px;
+  background: transparent;
+  color: var(--muted);
+}
+.seg-multi button.on {
+  background: var(--accent);
+  border-color: var(--accent) !important;
+  color: #fff;
+}
+.seg-multi button:hover { border-color: #33506f !important; }

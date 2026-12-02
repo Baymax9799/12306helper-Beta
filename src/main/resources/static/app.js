@@ -14,11 +14,10 @@ const state = {
   qr: null,
   qrTimer: null,
   filter: { depart: [0, 24], arrive: [0, 24], types: null, onlyTicket: false, onlySeat: false },
+  // 站点筛选：从本次查询结果里反推，只保留真正出现过的站
+  station: { from: new Set(), to: new Set() },
   // 自定义起止：用分钟表示，null 表示没设
   custom: { depart: [null, null], arrive: [null, null] },
-  // 站点多选：每个方向一份 { city, codes:Set, stations:[{code,name}] }
-  pick: { from: { city: null, codes: new Set(), stations: [] },
-          to: { city: null, codes: new Set(), stations: [] } },
 };
 
 async function api(path, options = {}) {
@@ -332,7 +331,6 @@ function wireStation(input, list, key) {
     input.value = item.dataset.name;
     list.hidden = true;
     // 选好站之后，把同城的其它车站也列出来让他勾
-    loadCityStations(key === 'origin' ? 'from' : 'to');
   });
   input.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 150));
 }
@@ -343,71 +341,64 @@ wireStation($('to-input'), $('to-list'), 'dest');
 /* ---------------- 同城车站多选 ---------------- */
 
 /**
- * 选中一个城市后，把该城市所有站列成可勾选的按钮。
- * 勾哪些站，查询就带哪些站——和 12306 App 的「同城车站」是一个意思。
+ * 站点筛选按钮从「本次查询结果」里反推，不用全量站点库。
+ * 这样按钮上出现的站一定查得到车，不会混进本次没有车次的车站。
  */
-async function loadCityStations(direction) {
-  const city = direction === 'from' ? state.origin : state.dest;
-  if (!city) return;
-  try {
-    const rows = await api('/api/stations/city?q=' + encodeURIComponent(city.name));
-    const pick = state.pick[direction];
-    pick.city = city.name;
-    pick.stations = rows;
-    // 默认勾选用户输入的那个站，其余留给用户手动加
-    pick.codes = new Set([city.code]);
-    renderCityPicker(direction);
-  } catch (e) {
-    toast(e.message, true);
+function renderStationFilters(trains) {
+  const collect = (key) => {
+    const seen = new Map();
+    for (const t of trains) {
+      const code = key === 'from' ? t.from : t.to;
+      const name = key === 'from' ? t.fromName : t.toName;
+      if (code && !seen.has(code)) seen.set(code, name);
+    }
+    // 按站名排序，天然按同城聚在一起
+    return [...seen.entries()].sort((a, b) => a[1].localeCompare(b[1], 'zh'));
+  };
+
+  for (const key of ['from', 'to']) {
+    const list = collect(key);
+    const box = $('seg-' + key + '-station');
+    const wrap = $('filter-' + key);
+    if (list.length <= 1) {
+      // 只有一个站的话筛选没意义，直接不显示
+      wrap.hidden = true;
+      state.station[key] = new Set(list.map(([code]) => code));
+      continue;
+    }
+    wrap.hidden = false;
+    state.station[key] = new Set(list.map(([code]) => code));
+    box.innerHTML = list.map(([code, name]) =>
+      `<button type="button" data-code="${escapeHtml(code)}" class="on">${escapeHtml(name)}</button>`
+    ).join('');
   }
 }
 
-function renderCityPicker(direction) {
-  const pick = state.pick[direction];
-  const cityBox = $(direction + '-cities');
-  const stationBox = $(direction + '-stations');
-  if (!pick.stations.length) {
-    cityBox.innerHTML = '';
-    stationBox.innerHTML = '';
-    return;
-  }
-  cityBox.innerHTML = `<span class="seg-static">${escapeHtml(pick.city)} 共 ${pick.stations.length} 个站</span>`;
-  stationBox.innerHTML = pick.stations.map((s) =>
-    `<label class="chip ${pick.codes.has(s.code) ? 'on' : ''}">
-       <input type="checkbox" data-dir="${direction}" value="${escapeHtml(s.code)}"
-              ${pick.codes.has(s.code) ? 'checked' : ''}> ${escapeHtml(s.name)}
-     </label>`
-  ).join('');
-  $('station-picker').hidden = false;
+function wireStationFilter(key) {
+  $(`seg-${key}-station`).addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-code]');
+    if (!btn) return;
+    const code = btn.dataset.code;
+    const set = state.station[key];
+    if (set.has(code)) {
+      // 至少留一个站，否则什么都筛不出来
+      if (set.size === 1) {
+        toast('至少保留一个车站', true);
+        return;
+      }
+      set.delete(code);
+      btn.classList.remove('on');
+    } else {
+      set.add(code);
+      btn.classList.add('on');
+    }
+    applyFilters();
+  });
 }
+wireStationFilter('from');
+wireStationFilter('to');
 
 /** 站码增减后同步说明文字。 */
-function syncStationHint() {
-  const f = state.pick.from;
-  const t = state.pick.to;
-  const fCodes = [...f.codes];
-  const tCodes = [...t.codes];
-  if (!fCodes.length || !tCodes.length) return;
-  const fNames = f.stations.filter((s) => fCodes.includes(s.code)).map((s) => s.name);
-  const tNames = t.stations.filter((s) => tCodes.includes(s.code)).map((s) => s.name);
-  $('query-msg').textContent = `${fNames.join('/')} → ${tNames.join('/')}（${fCodes.length}×${tCodes.length} 组查询）`;
-}
-
-$('station-picker').addEventListener('change', (e) => {
-  const box = e.target.closest('input[type=checkbox]');
-  if (!box) return;
-  const dir = box.dataset.dir;
-  const pick = state.pick[dir];
-  if (box.checked) pick.codes.add(box.value); else pick.codes.delete(box.value);
-  // 至少留一个站，否则没法查
-  if (!pick.codes.size) {
-    box.checked = true;
-    pick.codes.add(box.value);
-    toast('至少保留一个车站', true);
-  }
-  box.closest('label').classList.toggle('on', box.checked);
-  syncStationHint();
-});
 
 // 有些浏览器点了日期框只聚焦、不弹日历，这里主动唤出
 $('date-input').addEventListener('click', () => {
@@ -458,12 +449,11 @@ $('btn-query').onclick = async () => {
         date: state.dates[0],
         from: state.origin.code,
         to: state.dest.code,
-        fromCodes: [...state.pick.from.codes],
-        toCodes: [...state.pick.to.codes],
       }),
     });
     state.trains = r.trains;
     state.picked.clear();
+    renderStationFilters(r.trains);
     applyFilters();
     $('query-msg').textContent = `${state.dates[0]} 共 ${r.total} 趟`;
   } catch (e) {
@@ -551,6 +541,9 @@ function applyFilters() {
   const departWindow = windowFor('depart');
   const arriveWindow = windowFor('arrive');
   state.filtered = state.trains.filter((t) => {
+    // 站点筛选：按钮没显示（只有一个站）时集合包含全部，相当于不过滤
+    if (state.station.from.size && !state.station.from.has(t.from)) return false;
+    if (state.station.to.size && !state.station.to.has(t.to)) return false;
     if (!inWindow(toMinutes(t.startTime), departWindow)) return false;
     if (!inWindow(toMinutes(t.arriveTime), arriveWindow)) return false;
     if (f.types && !f.types.some((p) => (t.trainNo || '').toUpperCase().startsWith(p))) return false;
