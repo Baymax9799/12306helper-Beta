@@ -83,7 +83,7 @@ public final class AppContext implements AutoCloseable {
         this.gate = new AccountGate(this.store, clock, this::settings);
         this.limiter = new RateLimiter(settings.intervalMs);
         this.engine = new TaskEngine(new TaskRunner.Deps(this.store, this.query, this.limiter,
-                this.blacklist, this.bus, this.clock, this.gate, () -> this.booking,
+                this.blacklist, this.bus, this.clock, this.gate, () -> this.booking, () -> this.settings.burstLeadSeconds,
                 this.stations::nameOf));
         this.notifier = new com.jactil.tickethelper.notify.NotifyDispatcher(this::settings);
         this.bus.subscribe(this.notifier::onEvent);

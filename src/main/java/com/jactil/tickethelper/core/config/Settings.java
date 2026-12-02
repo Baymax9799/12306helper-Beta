@@ -14,6 +14,11 @@ public final class Settings {
 
     /** 普通任务的基础轮询间隔。 */
     public int intervalMs = 1000;
+    /**
+     * 开抢前提前多少秒进入高频。
+     * 12306 放票有零点几秒的抖动，提前 3 秒左右最稳；设 0 就是准点开抢。
+     */
+    public int burstLeadSeconds = 3;
     /** 每日最多创建几单（12306 规则上限 3，默认保守 1）。 */
     public int dailyOrderLimit = 1;
     /** 邮件开关。 */

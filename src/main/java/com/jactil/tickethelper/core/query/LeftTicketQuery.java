@@ -63,6 +63,15 @@ public final class LeftTicketQuery {
      * 打开查票页。缺了这一步，请求头里没有 route、Cookie 里也没有 RAIL_DEVICEID，
      * 12306 会直接 302 到 error.html——表现就是「一查就被风控」。
      */
+    /** 供任务预热用：失败不抛，反正真正查询时还会再试。 */
+    public void warmUpQuietly() {
+        try {
+            warmUp();
+        } catch (IOException ignored) {
+            // 预热失败无所谓，正式查询会暴露真正的原因
+        }
+    }
+
     private void warmUp() throws IOException {
         if (warmedUp) {
             return;

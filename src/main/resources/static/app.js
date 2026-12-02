@@ -660,6 +660,28 @@ async function loadMeta() {
 
 /* ---------------- 开始抢票 ---------------- */
 
+/**
+ * 把「时:分」＋乘车日期拼成开抢时刻。
+ *
+ * 日期取最早的乘车日期：用户勾了 12-20、12-21，开抢时刻就是 12-20 那天的钟点。
+ * 返回空字符串表示不定时，立刻开始。
+ */
+function buildStartAt() {
+  if ($('start-now').checked) return '';
+  const hour = Number($('start-hour').value);
+  const minute = Number($('start-minute').value);
+  if (!Number.isInteger(hour) || !Number.isInteger(minute)
+      || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    throw new Error('开抢时刻请填 0-23 时、0-59 分');
+  }
+  if (!state.dates.length) return '';
+  const day = [...state.dates].sort()[0];
+  // 12306 按北京时间开售，用 +08:00 构造，避免服务器时区影响
+  const at = new Date(`${day}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00+08:00`);
+  if (isNaN(at.getTime())) return '';
+  return at.toISOString();
+}
+
 $('btn-start').onclick = async () => {
   if (!state.origin || !state.dest) { toast('先选出发站和到达站', true); return; }
   if (!state.dates.length) { toast('至少加一个日期', true); return; }
@@ -669,7 +691,8 @@ $('btn-start').onclick = async () => {
   const pax = [...$('pax-box').querySelectorAll('input:checked')].map((i) => Number(i.value));
   if (!pax.length) { toast('至少选一位乘客', true); return; }
 
-  const startAt = $('start-at').value ? new Date($('start-at').value).toISOString() : '';
+    let startAt = "";
+    try { startAt = buildStartAt(); } catch (err) { toast(err.message, true); return; }
   const body = {
     mode: 'GRAB',
     from: state.origin.code,
@@ -678,14 +701,27 @@ $('btn-start').onclick = async () => {
     trains: [...state.picked],
     seatTypes: seats,
     passengerIds: pax,
-    intervalMs: Number($('interval').value) || 1000,
+    intervalMs: 1000,
     startAt,
   };
   $('start-msg').textContent = '创建任务…';
   try {
     const task = await api('/api/tasks', { method: 'POST', body: JSON.stringify(body) });
+    // 提前秒数是全局设置，先存下来再启动
+    const lead = Number($('start-lead').value);
+    if (Number.isInteger(lead) && lead >= 0) {
+      try {
+        const s = await api('/api/settings');
+        if (s.burstLeadSeconds !== lead) {
+          s.burstLeadSeconds = lead;
+          await api('/api/settings', { method: 'PUT', body: JSON.stringify(s) });
+        }
+      } catch (e) { /* 存设置失败不影响抢票 */ }
+    }
     await api('/api/tasks/' + task.id + '/start', { method: 'POST' });
-    $('start-msg').textContent = '已开始，看下面的日志';
+    $('start-msg').textContent = startAt
+      ? '已定时：' + new Date(startAt).toLocaleString('zh-CN', { hour12: false }) + ' 开抢，提前 ' + lead + ' 秒提速'
+      : '已开始，看下面的日志';
     toast('抢票任务已启动');
     loadTasks();
   } catch (e) {
@@ -791,6 +827,7 @@ async function loadOrders() {
 async function loadSettings() {
   const s = await api('/api/settings');
   $('set-interval').value = s.intervalMs;
+  $('set-burst-lead').value = s.burstLeadSeconds ?? 3;
   $('set-smtp-host').value = s.smtp.host;
   $('set-smtp-port').value = s.smtp.port;
   $('set-smtp-user').value = s.smtp.username;
@@ -806,6 +843,7 @@ $('save-settings').onclick = async () => {
   try {
     const s = await api('/api/settings');
     s.intervalMs = Number($('set-interval').value);
+    s.burstLeadSeconds = Number($('set-burst-lead').value);
     s.smtp.host = $('set-smtp-host').value;
     s.smtp.port = Number($('set-smtp-port').value);
     s.smtp.username = $('set-smtp-user').value;

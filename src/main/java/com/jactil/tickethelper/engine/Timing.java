@@ -32,13 +32,19 @@ public final class Timing {
     }
 
     public static Phase phase(Store.TaskRow task, Instant now) {
+        return phase(task, now, (int) BURST_LEAD.toSeconds());
+    }
+
+    /** 可配置提前量的相位计算；leadSeconds 为 0 时就是准点进入高频。 */
+    public static Phase phase(Store.TaskRow task, Instant now, int leadSeconds) {
         if (task.startAt() == null) {
             return Phase.STEADY;
         }
+        Duration lead = Duration.ofSeconds(Math.max(0, leadSeconds));
         if (now.isBefore(task.startAt().minus(PREHEAT_WINDOW))) {
             return Phase.PENDING;
         }
-        if (now.isBefore(task.startAt().minus(BURST_LEAD))) {
+        if (now.isBefore(task.startAt().minus(lead))) {
             return Phase.PREHEAT;
         }
         if (now.isBefore(task.startAt().plus(BURST_WINDOW))) {

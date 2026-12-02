@@ -35,6 +35,7 @@ public final class TaskRunner implements Runnable {
                        ServerClock clock,
                        AccountGate gate,
                        java.util.function.Supplier<BookingAttempt> booking,
+                       java.util.function.IntSupplier burstLeadSeconds,
                        Function<String, String> stationName) {
     }
 
@@ -75,10 +76,22 @@ public final class TaskRunner implements Runnable {
                 if (current == null || !"RUNNING".equals(current.status())) {
                     return;
                 }
-                Timing.Phase phase = Timing.phase(current, deps.clock().now());
+                Timing.Phase phase = Timing.phase(current, deps.clock().now(), deps.burstLeadSeconds().getAsInt());
                 if (phase == Timing.Phase.PENDING) {
                     deps.bus().info(task.id(), "未到开抢时刻，等待中");
                     if (!sleep(5_000)) {
+                        return;
+                    }
+                    continue;
+                }
+                if (phase == Timing.Phase.PREHEAT) {
+                    // 预热：先打一次查票页把会话和 Cookie 热起来，
+                    // 免得开抢瞬间第一枪还在做握手
+                    deps.bus().info(task.id(), "预热中，距开抢还有 "
+                            + Math.max(0, java.time.Duration.between(deps.clock().now(),
+                                    current.startAt()).toSeconds()) + " 秒");
+                    deps.query().warmUpQuietly();
+                    if (!sleep(2_000)) {
                         return;
                     }
                     continue;
@@ -91,8 +104,10 @@ public final class TaskRunner implements Runnable {
                 if (!sweep(current)) {
                     return;
                 }
-                long interval = Timing.intervalMs(current, phase);
-                if (!sleep(interval)) {
+                // 高频窗口里 sweep 内部已经按 300ms 间隔限速，
+                // 这里不再叠加额外等待，否则实际节奏会被拖慢
+                long interval = phase == Timing.Phase.BURST ? 0 : Timing.intervalMs(current, phase);
+                if (interval > 0 && !sleep(interval)) {
                     return;
                 }
             }

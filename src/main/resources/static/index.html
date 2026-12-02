@@ -173,10 +173,29 @@
         </fieldset>
       </div>
       <div class="row" style="margin-top:10px">
-        <label class="inline">开抢时刻（可空）<input id="start-at" type="datetime-local"></label>
-        <label class="inline">轮询间隔 ms<input id="interval" type="number" value="1000" min="500" max="5000"></label>
+        <label class="inline">开抢时刻
+          <span class="time-pair">
+            <input id="start-hour" type="number" min="0" max="23" placeholder="时" value="9">
+            <span class="muted">:</span>
+            <input id="start-minute" type="number" min="0" max="59" placeholder="分" value="30">
+          </span>
+        </label>
+        <label class="inline">提前
+          <input id="start-lead" type="number" min="0" max="30" value="3" style="width:64px">
+          秒启动
+        </label>
+        <label class="check"><input type="checkbox" id="start-now"> 立即开始（不等待）</label>
       </div>
-      <p class="muted" style="margin:4px 0 0">填了开抢时刻的话：提前 30 秒预热，提前 3 秒进入 300ms 高频，放票 60 秒后自动回落。</p>
+      <div class="hint-box">
+        <div class="hint-title">开抢规则</div>
+        <ul>
+          <li>开抢时刻只填钟点，<b>日期自动取上面选的乘车日期</b>。12306 提前 15 天放票，比如 12 月 20 日的票会在 12 月 5 日早上 9:30 开售，就填 <code>9:30</code>。</li>
+          <li>开抢前 30 秒自动预热：先打一次查票页把会话和 Cookie 热起来，避免第一枪还在握手。</li>
+          <li>提前 <b>3 秒</b>进入高频（默认），之后 60 秒内每 300ms 查一轮。12306 放票有零点几秒的抖动，压着点打容易打空；填 <code>0</code> 就是准点开抢。</li>
+          <li>60 秒后自动回落到常规间隔继续捡漏，不会一直高频。</li>
+          <li>不建议改成提前 10 秒以上：高频窗口越长，越容易被判成异常流量。</li>
+        </ul>
+      </div>
       <div class="row" style="margin-top:10px">
         <button id="btn-start" class="primary">开始抢票</button>
         <button id="btn-stop" class="ghost">全部停止</button>
@@ -197,31 +216,68 @@
       <h2>订单</h2>
       <div id="orders" class="list"><span class="muted">还没有订单</span></div>
     </section>
+<!-- 通知设置：邮箱与微信分栏，各带操作步骤 -->
+<section class="card">
+  <h2>邮箱提醒</h2>
+  <p class="muted">抢到票、任务异常、登录过期都会发邮件到这个信箱。</p>
+  <div class="grid2">
+    <label>SMTP 服务器<input id="set-smtp-host" placeholder="smtp.qq.com"></label>
+    <label>端口<input id="set-smtp-port" type="number" placeholder="465"></label>
+    <label>发件邮箱<input id="set-smtp-user" placeholder="yourname@qq.com"></label>
+    <label>授权码<input id="set-smtp-pass" type="password" placeholder="不修改则留空"></label>
+    <label>收件邮箱<input id="set-smtp-to" placeholder="收通知的邮箱，多个用逗号分隔"></label>
+  </div>
+  <details class="howto">
+    <summary>怎么拿到 SMTP 服务器和授权码</summary>
+    <ul>
+      <li><b>QQ 邮箱</b>：服务器 <code>smtp.qq.com</code>，端口 <code>465</code>。设置 → 账号 → 开启「POP3/SMTP 服务」→ 生成授权码，<b>授权码不是 QQ 密码</b>。</li>
+      <li><b>163 邮箱</b>：服务器 <code>smtp.163.com</code>，端口 <code>465</code>。设置 → POP3/SMTP/IMAP → 开启服务 → 新增授权码。</li>
+      <li><b>Gmail</b>：服务器 <code>smtp.gmail.com</code>，端口 <code>465</code>。需要先开启两步验证，再生成「应用专用密码」。</li>
+      <li>发件邮箱和收件邮箱可以填同一个。</li>
+      </ul>
+  </details>
+</section>
 
-    <section class="card">
-      <h2>设置</h2>
-      <div class="grid2">
-        <label>SMTP 主机<input id="set-smtp-host"></label>
-        <label>SMTP 端口<input id="set-smtp-port" type="number"></label>
-        <label>发件账号<input id="set-smtp-user"></label>
-        <label>授权码/密码<input id="set-smtp-pass" type="password" placeholder="不修改则留空"></label>
-        <label>收件地址<input id="set-smtp-to"></label>
-        <label>微信通道
-          <select id="set-wx-provider">
-            <option value="serverchan">Server酱</option>
-            <option value="pushplus">PushPlus</option>
-            <option value="wecom">企业微信机器人</option>
-          </select>
-        </label>
-        <label>微信 Key / Webhook<input id="set-wx-key" placeholder="不修改则留空"></label>
-        <label>轮询间隔<input id="set-interval" type="number" min="500" max="5000"></label>
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button id="save-settings" class="primary">保存设置</button>
-        <button id="test-notify" class="ghost">发测试通知</button>
-        <span id="settings-msg" class="muted"></span>
-      </div>
-    </section>
+<section class="card">
+  <h2>微信提醒</h2>
+  <p class="muted">消息直接推到你微信里。三种通道选一种，填好对应的一项就行。</p>
+  <div class="grid2">
+    <label>通道
+      <select id="set-wx-provider">
+        <option value="serverchan">Server酱（推荐，最简单）</option>
+        <option value="pushplus">PushPlus</option>
+        <option value="wecom">企业微信机器人</option>
+      </select>
+    </label>
+    <label>Key / Webhook<input id="set-wx-key" placeholder="不修改则留空"></label>
+  </div>
+  <details class="howto">
+    <summary>这三种是什么，Key 怎么拿</summary>
+    <ul>
+      <li><b>Server酱</b>：第三方免费推送服务，把消息转到你的微信。打开 <code>sct.ftqq.com</code>，用微信扫码登录 → 复制 <code>SendKey</code>（形如 <code>SCT...</code>）填进来。免费额度够个人用。</li>
+      <li><b>PushPlus</b>：同类的免费推送。打开 <code>pushplus.plus</code> 微信扫码 → 复制 token。</li>
+      <li><b>企业微信机器人</b>：不需要注册第三方。在手机企业微信里建一个只有自己的群 → 群设置 → 群机器人 → 添加 → 复制 Webhook 地址，填进来。消息同样能在微信里收到。</li>
+    </ul>
+    </ul>
+  </details>
+</section>
+
+<section class="card">
+  <h2>其它设置</h2>
+  <div class="grid2">
+    <label>提前几秒启动抢票<input id="set-burst-lead" type="number" min="0" max="30"></label>
+    <label>平时查询间隔（毫秒）<input id="set-interval" type="number" min="500" max="5000"></label>
+  </div>
+  <p class="muted">
+    提前几秒 = 开抢时刻前多久进入 300ms 高频。默认 3 秒，0 表示准点开抢。
+    平时查询间隔是没到开抢时刻时的轮询节奏，越大越不容易被风控，默认 1000 毫秒。
+  </p>
+  <div class="row" style="margin-top:10px">
+    <button id="save-settings" class="primary">保存设置</button>
+    <button id="test-notify" class="ghost">发测试通知</button>
+    <span id="settings-msg" class="muted"></span>
+  </div>
+</section>
   </main>
 </div>
 

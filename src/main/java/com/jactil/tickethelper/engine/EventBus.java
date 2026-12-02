@@ -43,6 +43,10 @@ public final class EventBus {
         emit("LOG", taskId, "INFO", message);
     }
 
+    public void debug(Long taskId, String message) {
+        emit("LOG", taskId, "DEBUG", message);
+    }
+
     public void warn(Long taskId, String message) {
         emit("LOG", taskId, "WARN", message);
     }
