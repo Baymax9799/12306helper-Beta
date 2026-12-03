@@ -64,20 +64,8 @@ function escapeHtml(s) {
 
 /* ---------------- 登录 ---------------- */
 
-$('admin-login').onclick = async () => {
-  $('admin-err').textContent = '';
-  try {
-    await api('/api/auth/admin', { method: 'POST', body: JSON.stringify({ password: $('admin-pwd').value }) });
-    await enterApp();
-  } catch (e) {
-    $('admin-err').textContent = e.message;
-  }
-};
-$('admin-pwd').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('admin-login').click(); });
-$('logout').onclick = async () => { await api('/api/auth/logout', { method: 'POST' }); location.reload(); };
 
 async function enterApp() {
-  $('login-view').hidden = true;
   $('app-view').hidden = false;
 
   $('date-input').min = todayStr(0);
@@ -864,4 +852,5 @@ $('test-notify').onclick = async () => {
   } catch (e) { toast(e.message, true); }
 };
 
-api('/api/auth/me').then(enterApp).catch(() => {});
+// 没有口令登录，进页面直接可用
+enterApp();

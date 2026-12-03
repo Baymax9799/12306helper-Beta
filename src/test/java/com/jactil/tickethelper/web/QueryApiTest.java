@@ -2,7 +2,6 @@ package com.jactil.tickethelper.web;
 
 import com.jactil.tickethelper.core.config.AppPaths;
 import com.jactil.tickethelper.core.config.Settings;
-import com.jactil.tickethelper.core.security.Passwords;
 import io.javalin.Javalin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,16 +40,11 @@ class QueryApiTest {
     @BeforeEach
     void setUp() throws Exception {
         ctx = AppContext.boot(AppPaths.resolve(tmp.resolve("data").toString(), "unused"));
-        Settings settings = ctx.settings();
-        settings.adminPasswordHash = Passwords.hash("pw");
-        ctx.updateSettings(settings);
         ctx.stations.loadFromJs(STATIONS);
 
         app = App.create(ctx).start("127.0.0.1", 0);
         base = "http://127.0.0.1:" + app.port();
         http = HttpClient.newHttpClient();
-        cookie = post("/api/auth/admin", "{\"password\":\"pw\"}")
-                .headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
     }
 
     @AfterEach

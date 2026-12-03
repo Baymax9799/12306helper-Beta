@@ -2,7 +2,6 @@ package com.jactil.tickethelper.web;
 
 import com.jactil.tickethelper.core.config.AppPaths;
 import com.jactil.tickethelper.core.config.Settings;
-import com.jactil.tickethelper.core.security.Passwords;
 import io.javalin.Javalin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,24 +26,13 @@ class NeedReloginStateTest {
     private Javalin app;
     private AppContext ctx;
     private String base;
-    private String cookie;
 
     @BeforeEach
     void setUp() throws Exception {
         ctx = AppContext.boot(AppPaths.resolve(tmp.resolve("data").toString(), "unused"));
-        Settings settings = ctx.settings();
-        settings.adminPasswordHash = Passwords.hash("pw");
-        ctx.updateSettings(settings);
         app = App.create(ctx).start("127.0.0.1", 0);
         base = "http://127.0.0.1:" + app.port();
 
-        HttpResponse<String> login = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create(base + "/api/auth/admin"))
-                        .header("Content-Type", "application/json")
-                        .POST(HttpRequest.BodyPublishers.ofString("{\"password\":\"pw\"}"))
-                        .build(),
-                HttpResponse.BodyHandlers.ofString());
-        cookie = login.headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
     }
 
     @AfterEach
@@ -55,7 +43,7 @@ class NeedReloginStateTest {
 
     private String me() throws Exception {
         return HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create(base + "/api/auth/me")).header("Cookie", cookie).GET().build(),
+                HttpRequest.newBuilder(URI.create(base + "/api/auth/me")).GET().build(),
                 HttpResponse.BodyHandlers.ofString()).body();
     }
 

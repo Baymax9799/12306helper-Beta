@@ -8,15 +8,7 @@
 </head>
 <body>
 
-<div id="login-view" class="card narrow">
-  <h1>12306Helper</h1>
-  <p class="muted">管理员口令在首次启动的容器日志里，或由 <code>ADMIN_PASSWORD</code> 指定。</p>
-  <input id="admin-pwd" type="password" placeholder="管理员口令" autocomplete="current-password">
-  <button id="admin-login" class="primary">进入</button>
-  <div id="admin-err" class="err"></div>
-</div>
-
-<div id="app-view" hidden>
+<div id="app-view">
   <header>
     <span class="brand">12306Helper</span>
     <span id="login-state" class="pill off">未登录 12306</span>
@@ -24,7 +16,6 @@
     <label class="switch"><input type="checkbox" id="auto-booking"> 自动下单</label>
     <button id="relogin" class="ghost small">重新登录 12306</button>
     <button id="logout-12306" class="ghost small">退出 12306</button>
-    <button id="logout" class="ghost small">退出管理</button>
   </header>
 
   <main>

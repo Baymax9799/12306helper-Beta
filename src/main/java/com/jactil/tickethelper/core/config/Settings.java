@@ -5,9 +5,6 @@ package com.jactil.tickethelper.core.config;
  */
 public final class Settings {
 
-    /** BCrypt 哈希，不加密（本身不可逆）。 */
-    public String adminPasswordHash = "";
-
     public Smtp smtp = new Smtp();
     public Wechat wechat = new Wechat();
     public Webhook webhook = new Webhook();

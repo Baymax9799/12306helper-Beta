@@ -130,31 +130,16 @@ public final class OpsApi {
             if (MASK.equals(incoming.wechat.key)) {
                 incoming.wechat.key = current.wechat.key;
             }
-            incoming.adminPasswordHash = current.adminPasswordHash;
             if (incoming.intervalMs < 500 || incoming.intervalMs > 5000) {
                 throw ApiException.badRequest("轮询间隔必须在 500~5000 毫秒");
             }
             if (incoming.dailyOrderLimit < 1 || incoming.dailyOrderLimit > 3) {
                 throw ApiException.badRequest("每日单量上限必须在 1~3（12306 规则上限 3）");
             }
+            if (incoming.burstLeadSeconds < 0 || incoming.burstLeadSeconds > 30) {
+                throw ApiException.badRequest("提前秒数必须在 0~30");
+            }
             ctx.updateSettings(incoming);
-            c.json(Map.of("ok", true));
-        });
-
-        app.post("/api/settings/admin-password", c -> {
-            @SuppressWarnings("unchecked")
-            Map<String, Object> body = c.bodyAsClass(Map.class);
-            String oldPwd = String.valueOf(body.get("oldPassword"));
-            String newPwd = String.valueOf(body.get("newPassword"));
-            if (!com.jactil.tickethelper.core.security.Passwords.verify(oldPwd, ctx.settings().adminPasswordHash)) {
-                throw ApiException.unauthorized("原口令不正确");
-            }
-            if (newPwd.length() < 6) {
-                throw ApiException.badRequest("新口令至少 6 位");
-            }
-            Settings s = ctx.settings();
-            s.adminPasswordHash = com.jactil.tickethelper.core.security.Passwords.hash(newPwd);
-            ctx.updateSettings(s);
             c.json(Map.of("ok", true));
         });
     }
@@ -168,7 +153,6 @@ public final class OpsApi {
         if (copy.wechat.key != null && !copy.wechat.key.isEmpty()) {
             copy.wechat.key = MASK;
         }
-        copy.adminPasswordHash = "";
         return copy;
     }
 

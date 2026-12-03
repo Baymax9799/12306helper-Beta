@@ -9,8 +9,6 @@ services:
     restart: unless-stopped
     ports:
       - "${HOST_PORT:-28080}:28080"
-    environment:
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-}"
     volumes:
       - "${DATA_DIR:-./data}:/data"
     healthcheck:

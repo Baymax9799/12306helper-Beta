@@ -41,7 +41,6 @@
 docker run -d --name 12306helper --restart unless-stopped \
   -p 28080:28080 \
   -v /vol1/1000/docker/12306helper/data:/data \
-  -e ADMIN_PASSWORD=你的口令 \
   baymax9799/12306helper:latest
 ```
 
@@ -54,11 +53,7 @@ mkdir -p /vol1/1000/docker/12306helper/data
 chown -R 1000:1000 /vol1/1000/docker/12306helper/data
 ```
 
-启动后浏览器打开 `http://<NAS地址>:28080`，用 `ADMIN_PASSWORD` 登录。口令留空的话，首次启动会随机生成一个 16 位口令并打到日志：
-
-```bash
-docker logs 12306helper | grep 口令
-```
+启动后浏览器打开 `http://<NAS地址>:28080`，直接就能用。
 
 **镜像里打包了 headless Chromium**，约 480MB，内存建议给到 1GB（登录那一下浏览器占 300MB，登录完立即释放）。不用登录时，用扫码、短信或粘贴 Cookie 也一样能跑。
 
@@ -132,7 +127,7 @@ ARM 再加 `--platform linux/arm64`。
 
 ## 快速开始
 
-1. 打开 `http://<NAS地址>:28080`，输管理员口令进页面
+1. 打开 `http://<NAS地址>:28080`
 2. 点「扫码登录」，用手机 12306 扫码（二维码 45 秒自动换新，不用管）；只有一部手机时用「短信登录」
 3. 点「同步乘车人」，把 12306 里的乘车人列表拉过来（本地只存掩码）
 4. 填出发、到达（输城市名比如「广州」，下拉里选具体车站），选日期（今天起 15 天内，可加多个），点「查询」
@@ -150,7 +145,6 @@ ARM 再加 `--platform linux/arm64`。
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | `GET` | `/healthz` | 健康检查 |
-| `POST` | `/api/auth/admin` | 管理员口令登录 |
 | `GET` | `/api/auth/me` | 当前登录态 |
 | `POST` | `/api/auth/qr` | 生成 12306 登录二维码（base64） |
 | `GET` | `/api/auth/qr/{uuid}` | 轮询扫码状态 |
@@ -175,20 +169,19 @@ ARM 再加 `--platform linux/arm64`。
 | `GET` `POST` | `/api/booking` | 查看 / 开关自动下单 |
 | `GET` | `/api/meta` | 席别列表、间隔上下限等元数据 |
 
-所有 `/api/*` 需要管理员会话（`sid` Cookie）。只有 `/api/auth/admin` 和 `/healthz` 是公开的。
+接口不做鉴权。服务设计为只在局域网内使用；要让外网访问，请在反向代理上做认证。
 
 ---
 
 ## 配置说明
 
-端口和口令走 `.env`，其余在页面「设置」里改。
+端口和数据目录走 `.env`，其余在页面「设置」里改。
 
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `IMAGE` | `baymax9799/12306helper:latest` | 镜像地址，用户名不同就改这里 |
 | `HOST_PORT` | `28080` | 宿主机端口，只影响 compose 的端口映射 |
 | `DATA_DIR` | `./data` | 宿主机上的数据目录；NAS 上写绝对路径 |
-| `ADMIN_PASSWORD` | 空 | 留空则首次启动随机生成并打印；填了就以它为准 |
 | `WAITLIST_ENABLED` | `false` | 候补下单开关 |
 | `JAVA_OPTS` | `-Xms128m -Xmx384m` | JVM 参数，需要时用 `-e` 覆盖 |
 | `PORT` | `28080` | 容器内端口，一般不用改 |
@@ -218,14 +211,6 @@ docker compose -f docker-compose.hub.yml up -d
 不是错误。Docker 启动容器前会先看本地有没有这个镜像，没有就打这行提示然后去远端拉。只要后面跟着 `Pulling from baymax9799/12306helper` 和 `Status: Downloaded`，就是正常拉取。
 
 如果后面出现 `no matching manifest for linux/arm64`，说明你的机器是 ARM，我们的镜像只有 amd64，得按上面「从源码构建」自己打一个。
-</details>
-
-<details>
-<summary><b>口令不对 / 忘了口令</b></summary>
-
-`.env` 或容器环境变量里设了 `ADMIN_PASSWORD` 的话，重启容器就会按它重设，覆盖旧口令。
-
-优先级是：环境变量 > `data/settings.json` 里的旧哈希 > 随机生成。忘了口令又不想动数据，就在环境变量里指定一个新的重启。
 </details>
 
 <details>
@@ -292,7 +277,7 @@ mvn package     # target/12306helper.jar
 java -jar target/12306helper.jar
 ```
 
-本地跑要设 `DATA_DIR`、`PORT`、`ADMIN_PASSWORD`。
+本地跑要设 `DATA_DIR` 和 `PORT`。
 
 ---
 

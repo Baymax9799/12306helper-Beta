@@ -6,7 +6,7 @@
 
   <groupId>com.jactil.tickethelper</groupId>
   <artifactId>12306helper</artifactId>
-  <version>0.1.0</version>
+  <version>0.4.1</version>
   <packaging>jar</packaging>
   <name>12306Helper</name>
   <description>12306 抢票服务（无界面 / Docker / NAS）</description>

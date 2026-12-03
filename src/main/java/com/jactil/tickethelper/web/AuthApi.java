@@ -1,20 +1,21 @@
 package com.jactil.tickethelper.web;
 
 import com.jactil.tickethelper.core.auth.QrLoginFlow;
-import com.jactil.tickethelper.core.security.Passwords;
 import io.javalin.Javalin;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** 管理员登录 + 12306 登录（扫码 / Cookie 导入）。 */
+/**
+ * 12306 登录（扫码 / 短信 / 粘贴 Cookie）。
+ *
+ * <p>服务本身不做口令鉴权：它设计成只跑在局域网里，看得见端口就进得来。
+ * 要对外暴露请套一层反向代理做认证。
+ */
 public final class AuthApi {
 
     private AuthApi() {
-    }
-
-    public record AdminLogin(String password) {
     }
 
     public record CookieImport(String cookieHeader) {
@@ -27,32 +28,14 @@ public final class AuthApi {
     }
 
     public static void register(Javalin app, AppContext ctx) {
-        app.post("/api/auth/admin", c -> {
-            AdminLogin body = c.bodyAsClass(AdminLogin.class);
-            if (body == null || !Passwords.verify(body.password(), ctx.settings().adminPasswordHash)) {
-                throw ApiException.unauthorized("口令不正确");
-            }
-            String sid = ctx.sessions.create();
-            c.header("Set-Cookie", AdminSessions.COOKIE + "=" + sid
-                    + "; Path=/; Max-Age=" + (7 * 24 * 3600) + "; HttpOnly; SameSite=Lax");
-            c.json(Map.of("ok", true));
-        });
-
         app.get("/api/auth/me", c -> {
             Map<String, Object> out = new LinkedHashMap<>();
-            out.put("authenticated", true);
             out.put("loggedIn12306", ctx.loggedIn());
             out.put("needsRelogin", ctx.needReloginReason() != null);
             out.put("needReloginReason", ctx.needReloginReason() == null ? "" : ctx.needReloginReason());
             Instant expiresAt = ctx.sessionExpiresAt();
             out.put("sessionExpiresAt", expiresAt == null ? null : expiresAt.toString());
             c.json(out);
-        });
-
-        app.post("/api/auth/logout", c -> {
-            ctx.sessions.revoke(c.cookie(AdminSessions.COOKIE));
-            c.header("Set-Cookie", AdminSessions.COOKIE + "=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax");
-            c.json(Map.of("ok", true));
         });
 
         // ---------- 12306 登录 ----------
@@ -136,16 +119,6 @@ public final class AuthApi {
         app.post("/api/auth/12306/logout", c -> {
             ctx.markLoggedOut();
             c.json(Map.of("ok", true));
-        });
-
-        app.before("/api/*", c -> {
-            String path = c.path();
-            if (path.equals("/api/auth/admin")) {
-                return;
-            }
-            if (!ctx.sessions.valid(c.cookie(AdminSessions.COOKIE))) {
-                throw ApiException.unauthorized("未登录");
-            }
         });
     }
 }
