@@ -80,6 +80,23 @@ docker compose -f docker-compose.hub.yml up -d
 
 compose 文件里设了 `pull_policy: always`，`up -d` 会自动拉取新镜像并重建容器。数据库、会话、配置都在挂载的 `data` 目录里，重建容器不受影响。
 
+图形界面（群晖 Container Manager、飞牛 Docker 等）对「有更新」的判定，是拿本地镜像记录的远端摘要和 Docker Hub 当前摘要比。以下几种情况本地摘要对不上，界面就不会提示：
+
+- 镜像是本地 `docker build` 出来的，没有记录远端摘要
+- 之前手动 `docker rmi` 后重新 pull 过，或从别的机器导入过镜像
+- 界面只缓存了首次拉取时的信息
+
+判断本地是不是最新，直接比摘要最可靠：
+
+```bash
+docker images --digests | grep 12306helper
+docker manifest inspect baymax9799/12306helper:latest
+```
+
+前者的 `DIGEST` 列和后者的 `manifest.digest` 一致，本地就是最新的，界面不提示也无所谓。不一致就在命令行拉一次，界面随后会同步。
+
+`latest` 跟随 `main` 分支，每次代码推送后约五分钟更新；版本标签（如 `v0.4.1`）固定不动，不会产生「有更新」的提示。
+
 用 `docker run` 部署的话：
 
 ```bash

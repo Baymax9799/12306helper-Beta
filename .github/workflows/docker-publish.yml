@@ -1,8 +1,8 @@
 name: Docker
 
 # 两种触发方式：
-#   - push 到 main：构建并推 `latest` 和 `main`
-#   - 推 v* tag：构建并推 `latest` 和该 tag（发版用）
+#   - push 到 main：构建并推 `latest`
+#   - 推 v* tag：构建并推 `latest` 和该版本号
 # 也可以到 Actions 页面手动 Run workflow。
 #
 # 需要先配两样东西（仓库 Settings → Secrets and variables → Actions）：
@@ -24,10 +24,6 @@ on:
       - '.env.example'
   workflow_dispatch:
 
-concurrency:
-  group: docker-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -47,7 +43,8 @@ jobs:
         with:
           context: .
           push: true
-          # 一次推两个标签：latest 和本次的版本/分支名
+          # 分支推送只更新 latest；tag 推送额外产出同名版本标签。
+          # 不用分支名当标签：之前 main 和 v0.4.0 曾指向同一份镜像，容易误判哪个是最新。
           tags: |
             ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:latest
-            ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:${{ github.ref_name }}
+            ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/12306helper:{1}', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME, github.ref_name) || format('{0}/12306helper:latest', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}
