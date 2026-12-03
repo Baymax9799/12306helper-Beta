@@ -74,6 +74,7 @@ async function enterApp() {
   addDate();
 
   await Promise.all([loadMeta(), refreshStatus(), loadPassengers(), loadTasks(), loadOrders(), loadSettings()]);
+  restartLogs();
   startLogs();
   setInterval(refreshStatus, 5000);
   setInterval(loadTasks, 5000);
@@ -151,39 +152,65 @@ $('auto-booking').onchange = async (e) => {
 
 /* ---------------- 扫码 / 短信 ---------------- */
 
-$('qr-start').onclick = () => startQr();
+$('qr-start').onclick = () => {
+  // 二维码已经显示着，再点一下收起
+  if (!$('qr-box').hidden) {
+    closeQr();
+    return;
+  }
+  startQr();
+};
+
+/** 收起二维码并停掉轮询。 */
+function closeQr() {
+  clearInterval(state.qrTimer);
+  state.qr = null;
+  $('qr-box').hidden = true;
+  $('qr-msg').textContent = '';
+  $('login-hint').textContent = '用 12306 App 扫码';
+}
 
 $('qr-browser').onclick = async () => {
+  // 已经在显示二维码，再点一下收起
+  if (!$('qr-box').hidden) {
+    closeQr();
+    return;
+  }
   clearInterval(state.qrTimer);
-  $('login-hint').textContent = '正在启动浏览器，第一次要等几秒…';
+  $('qr-box').hidden = true;
+  $('login-hint').textContent = '正在启动浏览器，首次大约 10-20 秒…';
   try {
-    const r = await api('/api/auth/qr/browser', { method: 'POST' });
-    $('qr-box').hidden = false;
-    $('qr-img').src = 'data:image/png;base64,' + r.imageBase64;
-    $('qr-msg').textContent = '请用 12306 App 扫码（浏览器会话保留 100 秒）';
-    $('login-hint').textContent = '浏览器登录中';
-    state.qrTimer = setInterval(async () => {
-      try {
-        const p = await api('/api/auth/qr/browser/' + encodeURIComponent(r.id));
-        $('qr-msg').textContent = p.message || p.state;
-        if (p.state === 'LOGGED_IN') {
-          clearInterval(state.qrTimer);
-          $('qr-box').hidden = true;
-          toast('12306 登录成功（浏览器会话）');
-          refreshStatus();
-          loadPassengers();
-        } else if (p.state === 'EXPIRED' || p.state === 'FAILED') {
-          clearInterval(state.qrTimer);
-        }
-      } catch (e) {
-        clearInterval(state.qrTimer);
-        toast(e.message, true);
-      }
-    }, 2000);
+    await api('/api/auth/qr/browser', { method: 'POST' });
   } catch (e) {
     $('login-hint').textContent = e.message;
-    toast(e.message, true);
+    return;
   }
+  // 轮询状态：STARTING → READY（出二维码）→ LOGGED_IN / FAILED
+  state.browserTimer = setInterval(async () => {
+    try {
+      const p = await api('/api/auth/qr/browser/state');
+      if (p.phase === 'READY' && p.imageBase64) {
+        $('qr-box').hidden = false;
+        $('qr-img').src = 'data:image/png;base64,' + p.imageBase64;
+        $('qr-msg').textContent = p.message || '请用 12306 App 扫码';
+        $('login-hint').textContent = '浏览器已就绪，请扫码';
+      } else if (p.phase === 'LOGGED_IN') {
+        clearInterval(state.browserTimer);
+        $('qr-box').hidden = true;
+        toast('12306 登录成功（浏览器会话）' + (p.username ? '：' + p.username : ''));
+        onLoggedIn();
+      } else if (p.phase === 'FAILED') {
+        clearInterval(state.browserTimer);
+        $('login-hint').textContent = p.message || '浏览器登录失败';
+        toast(p.message || '浏览器登录失败', true);
+      } else {
+        $('login-hint').textContent = p.message || '正在启动浏览器…';
+      }
+    } catch (e) {
+      clearInterval(state.browserTimer);
+      $('login-hint').textContent = e.message;
+    }
+  }, 1500);
 };
 
 async function startQr() {
@@ -204,17 +231,35 @@ async function startQr() {
   }
 }
 
+/**
+ * 倒计时只更新文字，不再主动换码。
+ *
+ * <p>之前倒计时一到就丢掉当前 uuid 新建二维码，用户刚扫完的那张码结果就查不到了，
+ * 表现为「第一次扫没反应，要扫第二次」。
+ * 现在只有 12306 明确返回过期（EXPIRED）才换新码。
+ */
 function tickQr() {
   if (!state.qr) return;
   const left = Math.max(0, Math.round((state.qr.deadline - Date.now()) / 1000));
-  $('qr-msg').textContent = left > 0 ? `请用 12306 App 扫码，${left} 秒后自动刷新` : '刷新中…';
-  if (left === 0) {
-    // 12306 的二维码一分钟内就过期，这里提前重建，用户不用手动点
-    state.qr.deadline = Date.now() + 45_000;
-    api('/api/auth/qr', { method: 'POST' }).then((qr) => {
-      state.qr.uuid = qr.uuid;
-      $('qr-img').src = 'data:image/png;base64,' + qr.imageBase64;
-    }).catch(() => {});
+  if (state.qr.scanned) {
+    $('qr-msg').textContent = '已扫描，请在手机上确认登录…';
+    return;
+  }
+  $('qr-msg').textContent = left > 0
+    ? `请用 12306 App 扫码，${left} 秒后自动刷新`
+    : '二维码即将过期，正在换新…';
+}
+
+/** 换一张新二维码（只有明确过期时才调用）。 */
+async function renewQr() {
+  if (!state.qr) return;
+  try {
+    const qr = await api('/api/auth/qr', { method: 'POST' });
+    state.qr = { uuid: qr.uuid, deadline: Date.now() + 45_000 };
+    $('qr-img').src = 'data:image/png;base64,' + qr.imageBase64;
+    tickQr();
+  } catch (e) {
+    $('qr-msg').textContent = '生成二维码失败：' + e.message;
   }
 }
 
@@ -226,15 +271,39 @@ async function pollQr() {
       clearInterval(state.qrTimer);
       state.qr = null;
       $('qr-box').hidden = true;
-      toast('12306 登录成功');
-      refreshStatus();
-      loadPassengers();
+      toast('12306 登录成功' + (r.username ? '：' + r.username : ''));
+      onLoggedIn();
+    } else if (r.state === 'SCANNED') {
+      // 已扫码待确认：记住状态，别再换码
+      state.qr.scanned = true;
+      $('qr-msg').textContent = '已扫描，请在手机上确认登录…';
+      $('login-hint').textContent = '等待手机确认';
     } else if (r.state === 'EXPIRED' || r.state === 'FAILED') {
-      state.qr.deadline = Date.now();
+      // 只有真正过期才换新码
+      state.qr.scanned = false;
+      await renewQr();
     }
   } catch (e) {
     clearInterval(state.qrTimer);
+    closeQr();
   }
+}
+
+/** 登录成功后统一处理：刷新状态、拉乘客、清空并重启日志。 */
+function onLoggedIn() {
+  refreshStatus();
+  loadPassengers();
+  restartLogs();
+}
+
+/** 清空日志区，从最新的位置重新开始拉。 */
+function restartLogs() {
+  $('logs').innerHTML = '';
+  state.lastEventId = 0;
+  // 直接把游标推到当前末尾，避免把历史日志再刷一遍
+  api('/api/events?after=0&limit=1').then((r) => {
+    state.lastEventId = r.lastId || 0;
+  }).catch(() => {});
 }
 
 $('probe').onclick = async () => {

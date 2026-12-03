@@ -81,6 +81,7 @@ public final class QrLoginFlow {
             case 1 -> new PollResult(State.SCANNED, null, "请在手机上确认登录");
             case 2 -> {
                 String username = completeAuthChain(root.path("uamtk").asText(""));
+            confirmSession();
                 log.info("扫码登录成功，用户={}", username);
                 yield new PollResult(State.LOGGED_IN, username, "登录成功");
             }
@@ -93,6 +94,26 @@ public final class QrLoginFlow {
     /** 换票 + 取用户信息：与短信登录共用同一条链。 */
     private String completeAuthChain(String loginUamtk) {
         return AuthChain.complete(client, base, loginUamtk);
+    }
+
+    /**
+     * 登录成功后把 12306 的登录态页再走一遍。
+     *
+     * <p>扫码登录时 Cookie 由 checkqr 和 uamauthclient 两步先后下发，
+     * 只靠这两步有时拿不全（缺 `_passport_session` 或路由 Cookie），
+     * 表现为「登录成功但刷新页面又变未登录」。这里补一次页面请求，
+     * 让 12306 把该发的 Cookie 都发齐，再统一落盘。
+     */
+    private void confirmSession() {
+        for (String page : new String[]{
+                "/otn/view/index.html",
+                "/otn/leftTicket/init"}) {
+            try {
+                client.get(base + page);
+            } catch (Exception ignored) {
+                // 任一页失败不影响已拿到的 Cookie
+            }
+        }
     }
 
     private void ensureSession() throws IOException {
