@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <configuration>
-  <property name="LOG_DIR" value="${LOG_DIR:-logs}"/>
+  <!--
+    日志默认写 /data/logs（挂载卷，容器用户有写权限）。
+    不设 LOG_DIR 时不能退回相对路径：容器工作目录 /app 属于 root，
+    uid 1000 写不进去，logback 初始化失败会直接让进程退出。
+  -->
+  <property name="LOG_DIR" value="${LOG_DIR:-/data/logs}"/>
 
   <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
     <encoder>
@@ -9,6 +14,8 @@
     </encoder>
   </appender>
 
+  <if condition="${LOG_FILE:-on}">
+  <then>
   <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
     <file>${LOG_DIR}/tickethelper.log</file>
     <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
@@ -22,6 +29,9 @@
       <charset>UTF-8</charset>
     </encoder>
   </appender>
+
+  </then>
+  </if>
 
   <logger name="io.javalin" level="WARN"/>
   <logger name="org.eclipse.jetty" level="WARN"/>

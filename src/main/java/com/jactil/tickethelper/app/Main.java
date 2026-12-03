@@ -34,6 +34,10 @@ public final class Main {
         }
         System.setProperty("org.sqlite.tmpdir", sqliteTmp.toString());
 
+        // 先确认日志目录能写，写不了就降级到只输出控制台，
+        // 避免 logback 初始化失败让整个进程起不来
+        prepareLogDir(paths);
+
         AppContext ctx = AppContext.boot(paths);
         Javalin app = App.create(ctx).start("0.0.0.0", port);
         log.info("12306Helper 已启动，监听 http://0.0.0.0:{}", port);
@@ -44,6 +48,30 @@ public final class Main {
             ctx.close();
             log.info("已停止。");
         }, "shutdown-hook"));
+    }
+
+    /**
+     * 日志目录优先用环境变量 LOG_DIR，否则用数据目录下的 logs。
+     * 目录建不出来或不可写时，把 LOG_DIR 指向一个确实可写的位置，
+     * 实在没有就关掉文件日志。
+     */
+    private static void prepareLogDir(AppPaths paths) {
+        String configured = System.getenv("LOG_DIR");
+        Path candidate = (configured == null || configured.isBlank())
+                ? paths.logs()
+                : Path.of(configured);
+        try {
+            java.nio.file.Files.createDirectories(candidate);
+            if (!java.nio.file.Files.isWritable(candidate)) {
+                throw new java.io.IOException("目录不可写");
+            }
+            System.setProperty("LOG_DIR", candidate.toString());
+        } catch (Exception e) {
+            log.warn("日志目录 {} 不可写（{}），改为只输出到控制台", candidate, e.getMessage());
+            // 关掉文件日志，只留控制台，保证进程能起来
+            System.setProperty("LOG_FILE", "off");
+            System.setProperty("LOG_DIR", System.getProperty("java.io.tmpdir"));
+        }
     }
 
     static int readPort() {
