@@ -31,6 +31,8 @@ public final class QrLoginFlow {
         WAITING,
         /** 已扫，等手机确认 */
         SCANNED,
+        /** 已扫码确认，正在换票（认证链需要连续请求几个接口，约 5-15 秒） */
+        CONFIRMING,
         /** 登录成功，Cookie 已落地 */
         LOGGED_IN,
         /** 二维码过期 */
@@ -43,6 +45,11 @@ public final class QrLoginFlow {
     }
 
     private final TicketClient client;
+
+    /** 后台认证链的进度：null 表示没在跑，空串表示成功但没取到用户名。 */
+    private volatile String authChainResult;
+    private volatile String authChainError;
+    private volatile boolean authChainRunning;
     private final String base;
 
     public QrLoginFlow(TicketClient client) {
@@ -73,6 +80,18 @@ public final class QrLoginFlow {
     }
 
     public PollResult poll(String uuid) throws IOException {
+        // 后台认证链已完成：直接把结果返回
+        if (authChainResult != null) {
+            String u = authChainResult;
+            authChainResult = null;
+            return new PollResult(State.LOGGED_IN, u, "登录成功");
+        }
+        if (authChainError != null) {
+            String err = authChainError;
+            authChainError = null;
+            return new PollResult(State.FAILED, null, "登录失败：" + err);
+        }
+
         String body = client.post(base + "/passport/web/checkqr", Map.of("uuid", uuid, "appid", "otn"));
         JsonNode root = JSON.readTree(body);
         int code = root.path("result_code").asInt(-1);
@@ -80,15 +99,38 @@ public final class QrLoginFlow {
             case 0 -> new PollResult(State.WAITING, null, "等待扫码");
             case 1 -> new PollResult(State.SCANNED, null, "请在手机上确认登录");
             case 2 -> {
-                String username = completeAuthChain(root.path("uamtk").asText(""));
-            confirmSession();
-                log.info("扫码登录成功，用户={}", username);
-                yield new PollResult(State.LOGGED_IN, username, "登录成功");
+                // 认证链要连续打好几个接口，同步跑会把这次轮询卡住十几秒，
+                // 前端看起来就是「一直等待扫码」。改成后台跑，这里立刻返回。
+                startAuthChain(root.path("uamtk").asText(""));
+                yield new PollResult(State.CONFIRMING, null, "手机已确认，正在完成登录…");
             }
             case 3 -> new PollResult(State.EXPIRED, null, "二维码已过期，请重新生成");
             default -> new PollResult(State.FAILED, null,
                     root.path("result_message").asText("未知状态：" + code));
         };
+    }
+
+    /** 后台跑认证链；重复调用只启动一次。 */
+    private void startAuthChain(String loginUamtk) {
+        if (authChainRunning || authChainResult != null) {
+            return;
+        }
+        authChainRunning = true;
+        Thread worker = new Thread(() -> {
+            try {
+                String username = completeAuthChain(loginUamtk);
+                confirmSession();
+                authChainResult = username == null ? "" : username;
+                log.info("扫码登录成功，用户={}", username);
+            } catch (Exception e) {
+                authChainError = e.getMessage();
+                log.warn("扫码登录认证链失败：{}", e.getMessage());
+            } finally {
+                authChainRunning = false;
+            }
+        }, "qr-auth-chain");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** 换票 + 取用户信息：与短信登录共用同一条链。 */

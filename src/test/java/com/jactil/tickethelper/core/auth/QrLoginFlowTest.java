@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -118,13 +119,30 @@ class QrLoginFlowTest {
     }
 
     @Test
-    void successfulScanCompletesAuthChain() throws IOException {
+    void scanConfirmReturnsPromptlyThenCompletesInBackground() throws Exception {
         checkQrBody.set("{\"result_code\":2,\"uamtk\":\"LOGIN_TK\"}");
 
-        QrLoginFlow.PollResult result = flow.poll("uuid-1");
+        // 第一次轮询立刻返回 CONFIRMING，不等认证链跑完——
+        // 同步跑会把请求卡住十几秒，前端看起来就是「一直等待扫码」
+        long started = System.currentTimeMillis();
+        QrLoginFlow.PollResult first = flow.poll("uuid-1");
+        long elapsed = System.currentTimeMillis() - started;
 
-        assertEquals(QrLoginFlow.State.LOGGED_IN, result.state());
-        assertEquals("张三", result.username());
+        assertEquals(QrLoginFlow.State.CONFIRMING, first.state());
+        assertTrue(elapsed < 3_000, "确认后应立即返回，实际耗时 " + elapsed + "ms");
+
+        // 后台认证链完成后，再轮询就是 LOGGED_IN
+        QrLoginFlow.PollResult done = null;
+        for (int i = 0; i < 50; i++) {
+            Thread.sleep(100);
+            QrLoginFlow.PollResult r = flow.poll("uuid-1");
+            if (r.state() == QrLoginFlow.State.LOGGED_IN) {
+                done = r;
+                break;
+            }
+        }
+        assertNotNull(done, "后台认证链应在数秒内完成");
+        assertEquals("张三", done.username());
         assertTrue(uamauthCalled.get().contains("tk=APP_TK"), "uamauthclient body=" + uamauthCalled.get());
     }
 }

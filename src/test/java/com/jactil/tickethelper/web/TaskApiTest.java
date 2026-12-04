@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -66,7 +67,7 @@ class TaskApiTest {
 
     private String taskJson(String from, String to) {
         return "{\"name\":\"回上海\",\"mode\":\"GRAB\",\"from\":\"" + from + "\",\"to\":\"" + to + "\","
-                + "\"dates\":[\"2026-12-04\",\"2026-12-03\"],\"trains\":[],\"seatTypes\":[\"二等座\"],"
+                + "\"dates\":[\"" + LocalDate.now().plusDays(2) + "\",\"" + LocalDate.now().plusDays(1) + "\"],\"trains\":[],\"seatTypes\":[\"二等座\"],"
                 + "\"passengerIds\":[],\"intervalMs\":1000,\"startAt\":\"\"}";
     }
 
@@ -77,7 +78,8 @@ class TaskApiTest {
         assertEquals(201, created.statusCode(), created.body());
         assertTrue(created.body().contains("\"from\":\"IZQ\""), created.body());
         assertTrue(created.body().contains("\"fromName\":\"广州南\""), created.body());
-        assertTrue(created.body().indexOf("2026-12-03") < created.body().indexOf("2026-12-04"),
+        assertTrue(created.body().indexOf(LocalDate.now().plusDays(1).toString())
+                        < created.body().indexOf(LocalDate.now().plusDays(2).toString()),
                 "日期应升序：" + created.body());
 
         HttpResponse<String> list = send("GET", "/api/tasks", null);
