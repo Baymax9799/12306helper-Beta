@@ -1,18 +1,16 @@
 name: Docker
 
-# 两种触发方式：
-#   - push 到 main：构建并推 `latest`
-#   - 推 v* tag：构建并推 `latest` 和该版本号
-# 也可以到 Actions 页面手动 Run workflow。
+# 只有两种触发：
+#   - push 到 main：构建并推 latest
+#   - 推 v* tag：构建并推 latest 和该版本号
 #
-# 需要先配两样东西（仓库 Settings → Secrets and variables → Actions）：
-#   Variables: DOCKERHUB_USERNAME  （用户名不算机密）
-#   Secrets:   DOCKERHUB_TOKEN     （Access Token，不要用登录密码）
+# 同一时间只允许一个构建在跑，避免 main 和 tag 同时推送时产生两份内容相同的镜像。
+#
+# 需要配：Variables 里的 DOCKERHUB_USERNAME，Secrets 里的 DOCKERHUB_TOKEN
 on:
   push:
     branches: [main]
     tags: ['v*']
-    # 纯文档/CI 改动不重建镜像，省 Actions 额度
     paths-ignore:
       - '**.md'
       - 'docs/**'
@@ -23,6 +21,10 @@ on:
       - 'docker-compose*.yml'
       - '.env.example'
   workflow_dispatch:
+
+concurrency:
+  group: docker-publish
+  cancel-in-progress: false
 
 jobs:
   publish:
@@ -43,8 +45,7 @@ jobs:
         with:
           context: .
           push: true
-          # 分支推送只更新 latest；tag 推送额外产出同名版本标签。
-          # 不用分支名当标签：之前 main 和 v0.4.0 曾指向同一份镜像，容易误判哪个是最新。
+          # 分支推送只更新 latest；tag 推送额外推一个版本号标签。
           tags: |
             ${{ vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME }}/12306helper:latest
             ${{ startsWith(github.ref, 'refs/tags/') && format('{0}/12306helper:{1}', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME, github.ref_name) || format('{0}/12306helper:latest', vars.DOCKERHUB_USERNAME || secrets.DOCKERHUB_USERNAME) }}

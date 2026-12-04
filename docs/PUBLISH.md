@@ -108,3 +108,20 @@ docker manifest inspect baymax9799/12306helper:latest
 ```bash
 curl -s https://hub.docker.com/v2/repositories/baymax9799/12306helper/tags/ | head -c 400
 ```
+
+---
+
+## 清理历史标签
+
+早期 CI 配错了，产出过 `main`、`main-browser`、`browser` 这类按分支或构建方式命名的标签，已经废弃。它们在 Docker Hub 网页上可以删：
+
+打开 `https://hub.docker.com/r/baymax9799/12306helper/tags`，勾选这些标签，点 Delete。
+
+保留的只要 `latest` 和 `v*` 版本号。
+
+API 删除需要带认证（`-u 用户名:token`），匿名请求返回 401：
+
+```bash
+curl -X DELETE -u 用户名:token \
+  https://hub.docker.com/v2/repositories/baymax9799/12306helper/tags/main/
+```
