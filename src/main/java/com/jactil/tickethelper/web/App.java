@@ -29,7 +29,6 @@ public final class App {
         });
 
         AuthApi.register(app, ctx);
-        BrowserAuthApi.register(app, ctx);
         TaskApi.register(app, ctx);
         QueryApi.register(app, ctx);
         PassengerApi.registerPassengers(app, ctx);

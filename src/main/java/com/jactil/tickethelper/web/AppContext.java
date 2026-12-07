@@ -43,8 +43,6 @@ public final class AppContext implements AutoCloseable {
     public final ServerClock clock;
     public final TicketClient client;
     public final QrLoginFlow qrLogin;
-    /** 浏览器登录：拿设备指纹用，Chromium 常驻约 300MB，登录完即关 */
-    public final com.jactil.tickethelper.core.browser.BrowserLogin browserLogin;
     public final com.jactil.tickethelper.core.auth.SmsLoginFlow smsLogin;
     public final LeftTicketQuery query;
     public final PassengerSync passengerSync;
@@ -73,7 +71,6 @@ public final class AppContext implements AutoCloseable {
         this.clock = clock;
         this.client = client;
         this.qrLogin = new QrLoginFlow(client);
-        this.browserLogin = new com.jactil.tickethelper.core.browser.BrowserLogin(client.store());
         this.smsLogin = new com.jactil.tickethelper.core.auth.SmsLoginFlow(client);
         this.query = new LeftTicketQuery(client);
         this.passengerSync = new PassengerSync(client);

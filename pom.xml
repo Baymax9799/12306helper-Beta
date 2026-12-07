@@ -6,7 +6,7 @@
 
   <groupId>com.jactil.tickethelper</groupId>
   <artifactId>12306helper</artifactId>
-  <version>0.4.3</version>
+  <version>0.4.4</version>
   <packaging>jar</packaging>
   <name>12306Helper</name>
   <description>12306 抢票服务（无界面 / Docker / NAS）</description>
@@ -61,12 +61,6 @@
       <groupId>org.mindrot</groupId>
       <artifactId>jbcrypt</artifactId>
       <version>0.4</version>
-    </dependency>
-    <!-- 浏览器登录：用真实 Chromium 走完 12306 登录，拿设备指纹 Cookie -->
-    <dependency>
-      <groupId>com.microsoft.playwright</groupId>
-      <artifactId>playwright</artifactId>
-      <version>1.49.0</version>
     </dependency>
     <dependency>
       <groupId>org.slf4j</groupId>

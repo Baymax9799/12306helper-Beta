@@ -168,59 +168,7 @@ function closeQr() {
   $('qr-box').hidden = true;
   $('qr-msg').textContent = '';
   $('login-hint').textContent = '用 12306 App 扫码';
-  state.browserDeadline = null;
-  clearInterval(state.browserTimer);
 }
-
-$('qr-browser').onclick = async () => {
-  // 已经在显示二维码，再点一下收起
-  if (!$('qr-box').hidden) {
-    closeQr();
-    return;
-  }
-  clearInterval(state.qrTimer);
-  $('qr-box').hidden = true;
-  $('login-hint').textContent = '正在启动浏览器，首次大约 10-20 秒…';
-  state.browserDeadline = null;
-  try {
-    await api('/api/auth/qr/browser', { method: 'POST' });
-  } catch (e) {
-    $('login-hint').textContent = e.message;
-    return;
-  }
-  // 轮询状态：STARTING → READY（出二维码）→ LOGGED_IN / FAILED
-  state.browserTimer = setInterval(async () => {
-    try {
-      const p = await api('/api/auth/qr/browser/state');
-      if (p.phase === 'READY' && p.imageBase64) {
-        $('qr-box').hidden = false;
-        $('qr-img').src = 'data:image/png;base64,' + p.imageBase64;
-        if (!state.browserDeadline) {
-          state.browserDeadline = Date.now() + 100_000;
-        }
-        const left = Math.max(0, Math.round((state.browserDeadline - Date.now()) / 1000));
-        $('qr-msg').textContent = left > 0
-          ? `请用 12306 App 扫码，浏览器会话剩余 ${left} 秒`
-          : '浏览器会话已超时，请重新点击';
-        $('login-hint').textContent = '浏览器已就绪，请扫码';
-      } else if (p.phase === 'LOGGED_IN') {
-        clearInterval(state.browserTimer);
-        $('qr-box').hidden = true;
-        toast('12306 登录成功（浏览器会话）' + (p.username ? '：' + p.username : ''));
-        onLoggedIn();
-      } else if (p.phase === 'FAILED') {
-        clearInterval(state.browserTimer);
-        $('login-hint').textContent = p.message || '浏览器登录失败';
-        toast(p.message || '浏览器登录失败', true);
-      } else {
-        $('login-hint').textContent = p.message || '正在启动浏览器…';
-      }
-    } catch (e) {
-      clearInterval(state.browserTimer);
-      $('login-hint').textContent = e.message;
-    }
-  }, 1500);
-};
 
 async function startQr() {
   clearInterval(state.qrTimer);
@@ -251,7 +199,6 @@ function tickQr() {
   if (!state.qr) return;
   const left = Math.max(0, Math.round((state.qr.deadline - Date.now()) / 1000));
   if (state.qr.scanned) {
-    // 已扫码：不再显示倒计时，避免看起来像要过期
     if (!$('qr-msg').textContent.includes('正在完成登录')) {
       $('qr-msg').textContent = '已扫描，请在手机上确认登录…';
     }

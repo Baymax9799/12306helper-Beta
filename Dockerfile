@@ -1,4 +1,4 @@
-# 构建层：产出 jar，并把 Chromium 下到固定目录
+# 构建层：只产出 jar
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /src
 
@@ -14,14 +14,7 @@ COPY pom.xml .
 RUN mvn -B -q -DskipTests dependency:go-offline || true
 
 COPY src ./src
-RUN mvn -B -q -DskipTests -Pwith-browser package
-
-# 下载 Chromium（headless shell，比完整包小）
-ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
-RUN mkdir -p /ms-playwright \
- && mvn -q org.codehaus.mojo:exec-maven-plugin:3.1.0:java \
-      -Dexec.mainClass=com.microsoft.playwright.CLI \
-      -Dexec.args="install --only-shell chromium"
+RUN mvn -B -q -DskipTests package
 
 # 运行层
 FROM eclipse-temurin:17-jre-jammy
@@ -34,28 +27,19 @@ RUN apt-get update \
  && locale-gen \
  && update-locale LANG=zh_CN.UTF-8 \
  && ln -snf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime \
- && echo "Asia/Shanghai" > /etc/timezone
-
-# Chromium 运行所需系统库
-RUN apt-get install -y --no-install-recommends \
-      libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
-      libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
-      libgbm1 libpango-1.0-0 libcairo2 libasound2 libxshmfence1 libx11-xcb1 \
-      fonts-liberation \
+ && echo "Asia/Shanghai" > /etc/timezone \
  && rm -rf /var/lib/apt/lists/*
 
 ENV LANG=zh_CN.UTF-8 \
     LANGUAGE=zh_CN:zh \
-    LC_ALL=zh_CN.UTF-8 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    LC_ALL=zh_CN.UTF-8
 
 RUN useradd --uid 1000 --create-home --home-dir /home/app app \
- && mkdir -p /data /ms-playwright \
- && chown -R 1000:1000 /data /ms-playwright /home/app
+ && mkdir -p /data \
+ && chown -R 1000:1000 /data /home/app
 
 WORKDIR /app
 COPY --from=build /src/target/12306helper.jar /app/app.jar
-COPY --from=build --chown=1000:1000 /ms-playwright /ms-playwright
 
 # 声明数据卷；不写业务 ENV，避免创建容器时被预填。
 VOLUME ["/data"]
@@ -66,4 +50,4 @@ EXPOSE 28080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
   CMD curl -fsS "http://127.0.0.1:${PORT:-28080}/healthz" || exit 1
 
-ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--Xms256m -Xmx768m} -jar /app/app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java ${JAVA_OPTS:--Xms128m -Xmx384m} -jar /app/app.jar"]
