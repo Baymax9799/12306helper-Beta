@@ -860,10 +860,11 @@ async function loadSettings() {
   $('set-wx-key').placeholder = s.wechat.key === '******' ? '已设置，留空不修改' : '';
 }
 
-// 保存邮箱 + 微信提醒
-$('save-notify').onclick = async () => {
+$('save-settings').onclick = async () => {
   try {
     const s = await api('/api/settings');
+    s.intervalMs = Number($('set-interval').value);
+    s.burstLeadSeconds = Number($('set-burst-lead').value);
     s.smtp.host = $('set-smtp-host').value;
     s.smtp.port = Number($('set-smtp-port').value);
     s.smtp.username = $('set-smtp-user').value;
@@ -872,30 +873,10 @@ $('save-notify').onclick = async () => {
     s.wechat.provider = $('set-wx-provider').value;
     if ($('set-wx-key').value) s.wechat.key = $('set-wx-key').value;
     await api('/api/settings', { method: 'PUT', body: JSON.stringify(s) });
-    toast('提醒设置已保存');
+    toast('设置已保存');
     loadSettings();
   } catch (e) { toast(e.message, true); }
 };
-
-// 保存其它设置（弹窗）
-$('save-other-settings').onclick = async () => {
-  try {
-    const s = await api('/api/settings');
-    s.intervalMs = Number($('set-interval').value);
-    s.burstLeadSeconds = Number($('set-burst-lead').value);
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify(s) });
-    toast('其它设置已保存');
-    $('other-settings-modal').hidden = true;
-    loadSettings();
-  } catch (e) { toast(e.message, true); }
-};
-
-// 其它设置弹窗开关
-$('open-other-settings').onclick = () => { $('other-settings-modal').hidden = false; };
-$('close-other-settings').onclick = () => { $('other-settings-modal').hidden = true; };
-$('other-settings-modal').addEventListener('click', (e) => {
-  if (e.target === e.currentTarget) $('other-settings-modal').hidden = true;
-});
 
 $('test-notify').onclick = async () => {
   try {
