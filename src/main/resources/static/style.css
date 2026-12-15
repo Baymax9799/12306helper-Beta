@@ -59,7 +59,7 @@ main { padding: 0 14px 40px; }
 .layout-row {
   display: flex;
   gap: 14px;
-  align-items: stretch;
+  align-items: flex-start;
   margin: 14px 0;
 }
 .layout-row .card { margin: 0; flex: 1 1 0; min-width: 0; }
@@ -69,6 +69,18 @@ main { padding: 0 14px 40px; }
 @media (max-width: 1100px) {
   .layout-row { flex-wrap: wrap; }
   .layout-row .card { flex: 1 1 320px; }
+}
+
+/* 手机：多栏完全折成单列，避免卡片内容挤在一起 */
+@media (max-width: 640px) {
+  .layout-row { display: block; }
+  .layout-row .card { width: 100%; max-width: 100%; margin: 0 0 12px; }
+  .layout-row .card.grow { width: 100%; }
+  .filter { width: 100%; }
+  .filter > label:first-child { white-space: nowrap; }
+  .check { white-space: nowrap; }
+  .row.space h2 { white-space: nowrap; }
+  .grid2 { grid-template-columns: 1fr; }
 }
 
 .pill {
@@ -224,7 +236,10 @@ table.trains th { color: var(--muted); font-weight: 500; white-space: nowrap; }
 }
 .dropdown-item { padding: 7px 10px; font-size: 13px; cursor: pointer; }
 .dropdown-item:hover { background: #1b2634; }
-label.inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+label.inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+@media (min-width: 641px) {
+  label.inline { white-space: nowrap; flex-wrap: nowrap; }
+}
 label.inline input { width: 180px; }
 .chip-x { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 6px 8px; min-width: 24px; min-height: 24px; }
 .chip-x:hover { color: var(--err); }
@@ -336,6 +351,10 @@ table.trains tbody tr:hover { background: rgba(255, 255, 255, .03); }
   padding: 5px 6px;
   text-align: center;
   font-size: 13px;
+}
+@media (max-width: 640px) {
+  .time-pair input { width: 42px; padding: 5px 4px; }
+  label.inline input[type=number] { width: auto; max-width: 56px; }
 }
 .hint-box {
   margin-top: 12px;
