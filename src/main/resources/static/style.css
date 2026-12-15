@@ -397,6 +397,7 @@ table.trains tbody tr:hover { background: rgba(255, 255, 255, .03); }
 }
 
 /* 弹窗（其它设置） */
+[hidden] { display: none !important; }
 .modal-mask {
   position: fixed;
   inset: 0;
