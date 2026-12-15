@@ -18,8 +18,10 @@
     <button id="logout-12306" class="ghost small">退出 12306</button>
   </header>
 
-  <main>
-    <section class="card" id="login-card">
+    <main>
+    <!-- 第一行：登录 + 邮箱 + 微信（三栏等分） -->
+    <div class="layout-row">
+      <section class="card col" id="login-card">
       <div class="row">
         <button id="qr-start" class="ghost">扫码登录（HTTP）</button>
         <button id="sms-toggle" class="ghost">短信登录</button>
@@ -53,7 +55,52 @@
         <p id="sms-msg" class="muted"></p>
       </div>
     </section>
+      <section class="card col">
+  <h2>邮箱提醒</h2>
+  <p class="muted">抢到票、任务异常、登录过期都会发邮件到这个信箱。</p>
+  <div class="grid2">
+    <label>SMTP 服务器<input id="set-smtp-host" placeholder="smtp.qq.com"></label>
+    <label>端口<input id="set-smtp-port" type="number" placeholder="465"></label>
+    <label>发件邮箱<input id="set-smtp-user" placeholder="yourname@qq.com"></label>
+    <label>授权码<input id="set-smtp-pass" type="password" placeholder="不修改则留空"></label>
+    <label>收件邮箱<input id="set-smtp-to" placeholder="收通知的邮箱，多个用逗号分隔"></label>
+  </div>
+  <details class="howto">
+    <summary>怎么拿到 SMTP 服务器和授权码</summary>
+    <ul>
+      <li><b>QQ 邮箱</b>：服务器 <code>smtp.qq.com</code>，端口 <code>465</code>。设置 → 账号 → 开启「POP3/SMTP 服务」→ 生成授权码，<b>授权码不是 QQ 密码</b>。</li>
+      <li><b>163 邮箱</b>：服务器 <code>smtp.163.com</code>，端口 <code>465</code>。设置 → POP3/SMTP/IMAP → 开启服务 → 新增授权码。</li>
+      <li><b>Gmail</b>：服务器 <code>smtp.gmail.com</code>，端口 <code>465</code>。需要先开启两步验证，再生成「应用专用密码」。</li>
+      <li>发件邮箱和收件邮箱可以填同一个。</li>
+      </ul>
+  </details>
+</section>
+      <section class="card col">
+  <h2>微信提醒</h2>
+  <p class="muted">消息直接推到你微信里。三种通道选一种，填好对应的一项就行。</p>
+  <div class="grid2">
+    <label>通道
+      <select id="set-wx-provider">
+        <option value="serverchan">Server酱（推荐，最简单）</option>
+        <option value="pushplus">PushPlus</option>
+        <option value="wecom">企业微信机器人</option>
+      </select>
+    </label>
+    <label>Key / Webhook<input id="set-wx-key" placeholder="不修改则留空"></label>
+  </div>
+  <details class="howto">
+    <summary>这三种是什么，Key 怎么拿</summary>
+    <ul>
+      <li><b>Server酱</b>：第三方免费推送服务，把消息转到你的微信。打开 <code>sct.ftqq.com</code>，用微信扫码登录 → 复制 <code>SendKey</code>（形如 <code>SCT...</code>）填进来。免费额度够个人用。</li>
+      <li><b>PushPlus</b>：同类的免费推送。打开 <code>pushplus.plus</code> 微信扫码 → 复制 token。</li>
+      <li><b>企业微信机器人</b>：不需要注册第三方。在手机企业微信里建一个只有自己的群 → 群设置 → 群机器人 → 添加 → 复制 Webhook 地址，填进来。消息同样能在微信里收到。</li>
+    </ul>
+    </ul>
+  </details>
+</section>
+    </div>
 
+    <!-- 第二行：查询（全宽） -->
     <section class="card">
       <div class="search-grid">
         <div class="field">
@@ -83,7 +130,9 @@
       <div id="query-msg" class="muted" style="margin-top:6px"></div>
     </section>
 
-    <section class="card">
+    <!-- 第三行：车次 + 抢票设置 + 任务（三栏等分） -->
+    <div class="layout-row">
+      <section class="card col">
       <div class="row space">
         <h2>车次</h2>
         <span id="train-count" class="muted"></span>
@@ -146,8 +195,7 @@
 
       <div id="train-table" class="result train-scroll"></div>
     </section>
-
-    <section class="card">
+      <section class="card col">
       <div class="row space">
         <h2>抢票设置</h2>
         <span id="start-msg" class="muted"></span>
@@ -191,68 +239,26 @@
         <button id="btn-stop" class="ghost">全部停止</button>
       </div>
     </section>
-
-    <section class="card">
+      <section class="card col">
       <h2>任务</h2>
       <div id="tasks" class="list"><span class="muted">还没有任务</span></div>
     </section>
+    </div>
 
-    <section class="card">
-      <h2>日志</h2>
-      <div id="logs" class="logs"></div>
-    </section>
-
-    <section class="card">
+    <!-- 第四行：订单 + 日志（两栏等分） -->
+    <div class="layout-row">
+      <section class="card col">
       <h2>订单</h2>
       <div id="orders" class="list"><span class="muted">还没有订单</span></div>
     </section>
-<!-- 通知设置：邮箱与微信分栏，各带操作步骤 -->
-<section class="card">
-  <h2>邮箱提醒</h2>
-  <p class="muted">抢到票、任务异常、登录过期都会发邮件到这个信箱。</p>
-  <div class="grid2">
-    <label>SMTP 服务器<input id="set-smtp-host" placeholder="smtp.qq.com"></label>
-    <label>端口<input id="set-smtp-port" type="number" placeholder="465"></label>
-    <label>发件邮箱<input id="set-smtp-user" placeholder="yourname@qq.com"></label>
-    <label>授权码<input id="set-smtp-pass" type="password" placeholder="不修改则留空"></label>
-    <label>收件邮箱<input id="set-smtp-to" placeholder="收通知的邮箱，多个用逗号分隔"></label>
-  </div>
-  <details class="howto">
-    <summary>怎么拿到 SMTP 服务器和授权码</summary>
-    <ul>
-      <li><b>QQ 邮箱</b>：服务器 <code>smtp.qq.com</code>，端口 <code>465</code>。设置 → 账号 → 开启「POP3/SMTP 服务」→ 生成授权码，<b>授权码不是 QQ 密码</b>。</li>
-      <li><b>163 邮箱</b>：服务器 <code>smtp.163.com</code>，端口 <code>465</code>。设置 → POP3/SMTP/IMAP → 开启服务 → 新增授权码。</li>
-      <li><b>Gmail</b>：服务器 <code>smtp.gmail.com</code>，端口 <code>465</code>。需要先开启两步验证，再生成「应用专用密码」。</li>
-      <li>发件邮箱和收件邮箱可以填同一个。</li>
-      </ul>
-  </details>
-</section>
+      <section class="card col">
+      <h2>日志</h2>
+      <div id="logs" class="logs"></div>
+    </section>
+    </div>
 
-<section class="card">
-  <h2>微信提醒</h2>
-  <p class="muted">消息直接推到你微信里。三种通道选一种，填好对应的一项就行。</p>
-  <div class="grid2">
-    <label>通道
-      <select id="set-wx-provider">
-        <option value="serverchan">Server酱（推荐，最简单）</option>
-        <option value="pushplus">PushPlus</option>
-        <option value="wecom">企业微信机器人</option>
-      </select>
-    </label>
-    <label>Key / Webhook<input id="set-wx-key" placeholder="不修改则留空"></label>
-  </div>
-  <details class="howto">
-    <summary>这三种是什么，Key 怎么拿</summary>
-    <ul>
-      <li><b>Server酱</b>：第三方免费推送服务，把消息转到你的微信。打开 <code>sct.ftqq.com</code>，用微信扫码登录 → 复制 <code>SendKey</code>（形如 <code>SCT...</code>）填进来。免费额度够个人用。</li>
-      <li><b>PushPlus</b>：同类的免费推送。打开 <code>pushplus.plus</code> 微信扫码 → 复制 token。</li>
-      <li><b>企业微信机器人</b>：不需要注册第三方。在手机企业微信里建一个只有自己的群 → 群设置 → 群机器人 → 添加 → 复制 Webhook 地址，填进来。消息同样能在微信里收到。</li>
-    </ul>
-    </ul>
-  </details>
-</section>
-
-<section class="card">
+    <!-- 其它设置：全宽独立卡片 -->
+    <section class="card">
   <h2>其它设置</h2>
   <div class="grid2">
     <label>提前几秒启动抢票<input id="set-burst-lead" type="number" min="0" max="30"></label>

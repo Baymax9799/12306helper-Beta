@@ -53,7 +53,32 @@ header {
 .brand { font-weight: 700; letter-spacing: .5px; }
 .dot { color: var(--accent); padding: 0 2px; }
 
-main { padding-bottom: 40px; }
+main { padding: 0 14px 40px; }
+
+/* 多栏布局：一行里的卡片等分，宽度一致 */
+.layout-row {
+  display: flex;
+  gap: 14px;
+  align-items: stretch;   /* 并排卡片高度一致 */
+  margin: 14px 0;
+}
+.layout-row .card {
+  margin: 0;
+  flex: 1 1 0;            /* 等分宽度，不用 grow 拉开差距 */
+  min-width: 0;           /* 允许内容收缩，防止溢出 */
+}
+/* 并排卡片内部的滚动区（车次列表、日志）撑满剩余高度 */
+.layout-row .card .train-scroll,
+.layout-row .card .logs {
+  height: auto;
+  min-height: 0;
+}
+
+/* 手机端：折成单列，每块占满整行 */
+@media (max-width: 640px) {
+  .layout-row { flex-direction: column; }
+  .layout-row .card { width: 100%; max-width: 100%; }
+}
 
 .pill {
   font-size: 12px;
@@ -166,6 +191,8 @@ legend { font-size: 12px; color: var(--muted); padding: 0 6px; }
 .toast.err { border-color: #7d2b26; color: #ffb4ae; }
 
 details { margin-top: 12px; }
+/* 折叠时隐藏除 summary 外的所有子元素（防止内容溢出盖到旁边的卡片） */
+details:not([open]) > *:not(summary) { display: none; }
 summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 24px; line-height: 24px; }
 
 @media (max-width: 640px) {
@@ -208,7 +235,7 @@ table.trains th { color: var(--muted); font-weight: 500; white-space: nowrap; }
 }
 .dropdown-item { padding: 7px 10px; font-size: 13px; cursor: pointer; }
 .dropdown-item:hover { background: #1b2634; }
-label.inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+label.inline { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
 label.inline input { width: 180px; }
 .chip-x { background: transparent; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; line-height: 1; padding: 6px 8px; min-width: 24px; min-height: 24px; }
 .chip-x:hover { color: var(--err); }
@@ -319,6 +346,10 @@ table.trains tbody tr:hover { background: rgba(255, 255, 255, .03); }
   padding: 5px 6px;
   text-align: center;
   font-size: 13px;
+}
+@media (max-width: 640px) {
+  .time-pair input { width: 42px; padding: 5px 4px; }
+  label.inline input[type=number] { width: auto; max-width: 56px; }
 }
 .hint-box {
   margin-top: 12px;
